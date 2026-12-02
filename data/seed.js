@@ -153,7 +153,79 @@ const settings = {
     { q: '¿Los canapés son de madera?', a: 'Sí, fabricamos los canapés con tablero de madera de 25 mm, más resistente que el aglomerado fino.' },
     { q: '¿Puedo ver los productos antes de comprar?', a: 'Claro, visita nuestra exposición en el horario indicado.' }
   ],
-  footerText: 'Tienda de muebles y descanso en Valencia.'
+  footerText: 'Tienda de muebles y descanso en Valencia.',
+  // Envíos
+  freeShippingFrom: 99,
+  standardShippingCost: 25,
+  standardShippingLabel: 'Envío estándar',
+  expressEnabled: true,
+  expressShippingCost: 29,
+  expressShippingLabel: 'Entrega exprés 24/48 h (zonas seleccionadas)',
+  expressZones: 'Valencia',
+  provinces: provinces(),
+  lowStockThreshold: 5,
+  popularSearches: ['canapé abatible', 'colchón viscoelástico', 'pack canapé + colchón', 'sofá cama'],
+  shippingInfo: 'Te llamamos antes de la entrega para acordar día y franja horaria. Entregamos en la habitación que elijas y, si lo contratas, lo dejamos montado y nos llevamos el embalaje.',
+  returnsInfo: 'Tienes 14 días naturales desde la entrega para devolver el producto si está sin usar y con su embalaje. Todos los productos tienen 3 años de garantía. Si algo llega dañado, escríbenos por WhatsApp con una foto en las primeras 24 h y lo solucionamos.',
+  social: { instagram: '', tiktok: '', facebook: '', youtube: '' },
+  newsletterTitle: '¡Ofertas flash!',
+  newsletterText: 'Apúntate y recibe antes que nadie nuestras ofertas y últimas unidades.'
 };
 
-module.exports = { categories, products, settings, orders: [] };
+function provinces() {
+  const near = ['Alicante', 'Castellón', 'Albacete', 'Cuenca', 'Teruel', 'Murcia'];
+  const no = ['Illes Balears', 'Las Palmas', 'Santa Cruz de Tenerife', 'Ceuta', 'Melilla'];
+  const all = ['A Coruña', 'Álava', 'Albacete', 'Alicante', 'Almería', 'Asturias', 'Ávila', 'Badajoz', 'Barcelona', 'Burgos', 'Cáceres',
+    'Cádiz', 'Cantabria', 'Castellón', 'Ceuta', 'Ciudad Real', 'Córdoba', 'Cuenca', 'Girona', 'Granada', 'Guadalajara', 'Gipuzkoa',
+    'Huelva', 'Huesca', 'Illes Balears', 'Jaén', 'La Rioja', 'Las Palmas', 'León', 'Lleida', 'Lugo', 'Madrid', 'Málaga', 'Melilla',
+    'Murcia', 'Navarra', 'Ourense', 'Palencia', 'Pontevedra', 'Salamanca', 'Santa Cruz de Tenerife', 'Segovia', 'Sevilla', 'Soria',
+    'Tarragona', 'Teruel', 'Toledo', 'Valencia', 'Valladolid', 'Bizkaia', 'Zamora', 'Zaragoza'];
+  return all.map((name) => ({ name, eta: name === 'Valencia' ? '24/48 h' : near.includes(name) ? '2-4 días laborables' : no.includes(name) ? 'no' : '4-8 días laborables' }));
+}
+
+// Extras y características de ejemplo
+const EXTRAS = {
+  canape: [{ name: 'Montaje en casa', price: 25 }, { name: 'Retirada del canapé o somier viejo', price: 30 }, { name: 'Tapa partida (para escaleras estrechas)', price: 79 }],
+  sofa: [{ name: 'Montaje en casa', price: 20 }, { name: 'Retirada del sofá viejo', price: 35 }],
+  mueble: [{ name: 'Montaje en casa', price: 30 }],
+  colchon: [{ name: 'Retirada del colchón viejo', price: 20 }]
+};
+const FIRMNESS = { p003: 'Media', p004: 'Alta', p005: 'Media', p006: 'Media', p007: 'Media-alta', p008: 'Media-alta', p009: 'Media', p010: 'Alta', p011: 'Media', p012: 'Media', p013: 'Media-alta' };
+const HEIGHT = { p003: '20 cm', p004: '30 cm', p005: '26 cm', p006: '24 cm', p007: '32 cm', p008: '18 cm' };
+for (const p of products) {
+  if (p.categoryId === 'canapes' || p.categoryId === 'packs' || p.categoryId === 'ofertas') p.extras = EXTRAS.canape;
+  else if (p.categoryId === 'sofas') p.extras = EXTRAS.sofa;
+  else if (p.categoryId === 'dormitorio' || p.categoryId === 'salon') p.extras = EXTRAS.mueble;
+  else if (p.categoryId === 'colchones') p.extras = EXTRAS.colchon;
+  else p.extras = [];
+  p.specs = [];
+  if (FIRMNESS[p.id]) p.specs.push({ key: 'Firmeza', value: FIRMNESS[p.id] });
+  if (HEIGHT[p.id]) p.specs.push({ key: 'Altura', value: HEIGHT[p.id] });
+  if (/Canapé/.test(p.type) || /Canapé/.test(p.name)) p.specs.push({ key: 'Material', value: 'Madera 25 mm' }, { key: 'Apertura', value: 'Pistones de gas' });
+  p.related = [];
+}
+products.find((p) => p.id === 'p001').related = ['p003', 'p004', 'p016'];
+products.find((p) => p.id === 'p009').related = ['p016', 'p028'];
+
+const pages = [
+  { id: 'envios', slug: 'envios', kind: 'info', title: 'Envíos y entregas', footer: true,
+    content: 'Entregamos en toda la Península. El plazo depende de tu provincia: puedes consultarlo en la ficha de cada producto.\n\n## Entrega exprés\nEn zonas seleccionadas entregamos en 24/48 h.\n\n## Cómo es la entrega\nTe llamamos antes para acordar día y franja horaria. Subimos el pedido a la habitación que elijas.\n\n- Baleares, Canarias, Ceuta y Melilla: de momento no enviamos.\n- Envío gratis en pedidos a partir del importe indicado en la tienda.' },
+  { id: 'devoluciones', slug: 'devoluciones', kind: 'info', title: 'Devoluciones y garantía', footer: true,
+    content: 'Todos nuestros productos tienen **3 años de garantía**.\n\nDispones de **14 días naturales** desde la entrega para desistir de la compra, siempre que el producto esté sin usar y con su embalaje original.\n\nSi tu pedido llega dañado, escríbenos por WhatsApp con fotos en las primeras 24 horas.' },
+  { id: 'empresas', slug: 'empresas', kind: 'info', title: 'Muebles para empresas', footer: true,
+    content: '¿Equipas apartamentos turísticos, residencias u hoteles? Te hacemos un presupuesto por volumen.\n\nEscríbenos por WhatsApp o email indicando productos, medidas y cantidades.' },
+  { id: 'terminos', slug: 'terminos', kind: 'info', title: 'Términos y condiciones', footer: true,
+    content: 'Edita este texto desde el panel con las condiciones de venta de tu negocio.' },
+  { id: 'privacidad', slug: 'privacidad', kind: 'info', title: 'Política de privacidad', footer: true,
+    content: 'Tratamos tus datos únicamente para gestionar tus pedidos, consultas y, si te suscribes, enviarte ofertas. Edita este texto desde el panel con tu política completa.' },
+  { id: 'aviso-legal', slug: 'aviso-legal', kind: 'info', title: 'Aviso legal', footer: true,
+    content: 'Edita este texto desde el panel con el titular, NIF y domicilio de tu empresa.' },
+  { id: 'blog-elegir-colchon', slug: 'como-elegir-colchon', kind: 'blog', title: 'Cómo elegir colchón: guía rápida', footer: false, image: '',
+    excerpt: 'Firmeza, materiales y medida: lo que de verdad importa antes de comprar.',
+    content: '## 1. Elige la firmeza según cómo duermes\n- **De lado:** firmeza media, para que hombro y cadera se hundan lo justo.\n- **Boca arriba:** media o media-alta.\n- **Boca abajo:** alta, para que la zona lumbar no se hunda.\n\n## 2. Viscoelástica o muelles\nLa viscoelástica se adapta al cuerpo y aísla movimientos. Los muelles ensacados transpiran más y son ideales si pasas calor.\n\n## 3. Mide la base\nComprueba la medida de tu canapé o somier antes de pedir. Las más habituales son 135x190 y 150x190.' },
+  { id: 'blog-medidas-canape', slug: 'guia-medidas-canape', kind: 'blog', title: 'Canapé abatible: medidas y consejos', footer: false, image: '',
+    excerpt: 'Antes de pedir un canapé, mide la puerta, la escalera y el ascensor.',
+    content: 'Un canapé se entrega montado, así que tiene que pasar por tu casa.\n\n## Qué medir\n- Ancho de puertas y pasillos.\n- Giro de la escalera.\n- Fondo del ascensor.\n\nSi la escalera es estrecha, elige la opción de **tapa partida**: el canapé llega en dos piezas.' }
+];
+
+module.exports = { categories, products, settings, orders: [], pages, reviews: [], coupons: [], subscribers: [] };

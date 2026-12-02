@@ -124,3 +124,11 @@ dl.kv dd { margin: 0; }
 .toast.show { transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); }
 .warn { background: #fdf3e1; color: #7a5310; border-bottom: 1px solid #f0d9a8; padding: 10px 24px; font-weight: 500; }
+
+.prov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; }
+.prov-grid label { font-size: 12px; }
+.rel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px 12px; margin-top: 8px; max-height: 200px; overflow-y: auto; }
+.review-card .rc-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.review-card .rc-head strong { color: #d79b2b; }
+.rc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.stat a { color: inherit; text-decoration: none; }

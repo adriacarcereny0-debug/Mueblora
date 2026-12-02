@@ -103,19 +103,118 @@ app.use('/api', async (req, res, next) => {
 });
 
 // ---------- API pública ----------
+const approved = () => db.reviews.filter((r) => r.status === 'aprobada');
+function reviewStats() {
+  const m = {};
+  for (const r of approved()) { (m[r.productId] ||= { sum: 0, count: 0 }); m[r.productId].sum += r.rating; m[r.productId].count++; }
+  for (const k in m) m[k] = { avg: Math.round((m[k].sum / m[k].count) * 10) / 10, count: m[k].count };
+  return m;
+}
+function soldThisMonth() {
+  const month = new Date().toISOString().slice(0, 7), m = {};
+  for (const o of db.orders) if (o.status !== 'cancelado' && o.createdAt.startsWith(month)) for (const i of o.items) m[i.productId] = (m[i.productId] || 0) + i.qty;
+  return m;
+}
+const publicSettings = () => db.settings;
+
 app.get('/api/store', async (req, res) => {
+  const all = approved();
+  const avg = all.length ? Math.round((all.reduce((a, r) => a + r.rating, 0) / all.length) * 10) / 10 : 0;
   res.json({
-    settings: db.settings,
+    settings: publicSettings(),
     categories: db.categories.filter((c) => c.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    products: db.products.filter((p) => p.active !== false)
+    products: db.products.filter((p) => p.active !== false),
+    pages: db.pages.filter((p) => p.active !== false).map(({ content, ...p }) => p),
+    ratings: reviewStats(),
+    sold: soldThisMonth(),
+    reviewsSummary: { avg, count: all.length },
+    latestReviews: all.filter((r) => r.rating >= 4).slice(0, 6).map(({ name, rating, title, text, productId, createdAt }) => ({ name, rating, title, text, productId, createdAt })),
+    hasCoupons: db.coupons.some((c) => c.active !== false)
   });
 });
+
+app.get('/api/pages/:slug', async (req, res) => {
+  const p = db.pages.find((x) => x.slug === req.params.slug && x.active !== false);
+  if (!p) return res.status(404).json({ error: 'Página no encontrada' });
+  res.json(p);
+});
+
+app.get('/api/reviews/:productId', async (req, res) => {
+  res.json(approved().filter((r) => r.productId === req.params.productId)
+    .map(({ name, rating, title, text, createdAt, reply }) => ({ name, rating, title, text, createdAt, reply })));
+});
+app.post('/api/reviews', async (req, res) => {
+  const b = req.body || {};
+  const p = db.products.find((x) => x.id === b.productId);
+  const rating = parseInt(b.rating, 10);
+  if (!p) return res.status(400).json({ error: 'Producto no válido' });
+  if (!(rating >= 1 && rating <= 5)) return res.status(400).json({ error: 'Elige de 1 a 5 estrellas' });
+  if (!str(b.name) || str(b.text).length < 5) return res.status(400).json({ error: 'Escribe tu nombre y tu opinión' });
+  if (db.reviews.filter((r) => r.status === 'pendiente').length > 500) return res.status(429).json({ error: 'Inténtalo más tarde' });
+  db.reviews.unshift({
+    id: uid('r'), productId: p.id, productName: p.name, name: str(b.name, 60), rating,
+    title: str(b.title, 120), text: str(b.text, 2000), orderId: str(b.orderId, 20),
+    createdAt: new Date().toISOString(), status: 'pendiente', reply: ''
+  });
+  await saveDb();
+  res.json({ ok: true });
+});
+
+function findCoupon(code, subtotal) {
+  const c = db.coupons.find((x) => x.active !== false && x.code.toUpperCase() === String(code || '').trim().toUpperCase());
+  if (!c) return { error: 'Código no válido' };
+  if (c.expires && new Date(c.expires + 'T23:59:59') < new Date()) return { error: 'Este código ha caducado' };
+  if (c.maxUses && (c.uses || 0) >= c.maxUses) return { error: 'Este código ya se ha agotado' };
+  if (c.minAmount && subtotal < c.minAmount) return { error: `Válido para pedidos desde ${c.minAmount} €` };
+  const discount = Math.min(subtotal, c.type === 'percent' ? Math.round(subtotal * c.value) / 100 : c.value);
+  return { coupon: c, discount: Math.round(discount * 100) / 100 };
+}
+app.post('/api/coupon', async (req, res) => {
+  const r = findCoupon(req.body?.code, num(req.body?.subtotal));
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ code: r.coupon.code, discount: r.discount, label: r.coupon.type === 'percent' ? `-${r.coupon.value}%` : `-${r.coupon.value} €` });
+});
+
+app.post('/api/subscribe', async (req, res) => {
+  const email = str(req.body?.email, 160).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Email no válido' });
+  if (!db.subscribers.some((s) => s.email === email)) {
+    db.subscribers.unshift({ email, createdAt: new Date().toISOString() });
+    await saveDb();
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/orders/track', async (req, res) => {
+  const id = str(req.query.id, 20).toUpperCase();
+  const phone = str(req.query.phone, 40).replace(/\D/g, '');
+  const o = db.orders.find((x) => x.id === id);
+  if (!o || !phone || o.customer.phone.replace(/\D/g, '').slice(-6) !== phone.slice(-6)) {
+    return res.status(404).json({ error: 'No encontramos ningún pedido con esos datos' });
+  }
+  res.json({ id: o.id, createdAt: o.createdAt, status: o.status, total: o.total, shippingMethod: o.shippingMethod,
+    items: o.items.map((i) => ({ name: i.name, size: i.size, finish: i.finish, qty: i.qty })) });
+});
+
+function shippingFor(method, subtotal, province) {
+  const s = db.settings;
+  if (method === 'express' && s.expressEnabled) {
+    const zones = String(s.expressZones || '').split(',').map((z) => z.trim().toLowerCase()).filter(Boolean);
+    if (!zones.length || zones.includes(String(province || '').toLowerCase())) return { method: 'express', label: s.expressShippingLabel, cost: num(s.expressShippingCost) };
+  }
+  const free = num(s.freeShippingFrom) > 0 && subtotal >= num(s.freeShippingFrom);
+  return { method: 'standard', label: s.standardShippingLabel || 'Envío estándar', cost: free ? 0 : num(s.standardShippingCost) };
+}
 
 app.post('/api/orders', async (req, res) => {
   const b = req.body || {};
   const c = b.customer || {};
   if (!str(c.name) || !str(c.phone) || !str(c.address)) return res.status(400).json({ error: 'Faltan datos de contacto o dirección' });
   if (!Array.isArray(b.items) || !b.items.length) return res.status(400).json({ error: 'El carrito está vacío' });
+  const province = str(c.province, 60);
+  const prov = (db.settings.provinces || []).find((p) => p.name === province);
+  if (db.settings.provinces?.length && !prov) return res.status(400).json({ error: 'Elige tu provincia' });
+  if (prov?.eta === 'no') return res.status(400).json({ error: `De momento no enviamos a ${province}` });
 
   const items = [];
   for (const it of b.items.slice(0, 50)) {
@@ -128,24 +227,39 @@ app.post('/api/orders', async (req, res) => {
       price = s.price; size = s.label;
     }
     const finish = p.finishes?.includes(it.finish) ? it.finish : (p.finishes?.[0] || '');
+    const extras = (p.extras || []).filter((e) => Array.isArray(it.extras) && it.extras.includes(e.name)).map((e) => ({ name: e.name, price: num(e.price) }));
     const qty = Math.max(1, Math.min(20, parseInt(it.qty, 10) || 1));
-    items.push({ productId: p.id, name: p.name, size, finish, qty, price });
+    if (p.stock <= 0) return res.status(400).json({ error: `${p.name} está agotado` });
+    items.push({ productId: p.id, name: p.name, size, finish, extras, qty, price: price + extras.reduce((a, e) => a + e.price, 0) });
   }
   const subtotal = items.reduce((a, i) => a + i.price * i.qty, 0);
-  const shipping = num(db.settings.shippingCost);
+  let discount = 0, couponCode = '';
+  if (str(b.coupon)) {
+    const r = findCoupon(b.coupon, subtotal);
+    if (r.error) return res.status(400).json({ error: r.error });
+    discount = r.discount; couponCode = r.coupon.code; r.coupon.uses = (r.coupon.uses || 0) + 1;
+  }
+  const ship = shippingFor(b.shippingMethod, subtotal, province);
   const payment = ['contrareembolso', 'bizum'].includes(b.payment) ? b.payment : 'contrareembolso';
+  const maxN = db.orders.reduce((m, o) => Math.max(m, parseInt(String(o.id).replace(/\D/g, ''), 10) || 0), 1000);
   const order = {
-    id: 'MB' + (1000 + db.orders.length + 1),
+    id: 'MB' + (maxN + 1),
     createdAt: new Date().toISOString(),
     status: 'nuevo',
     customer: {
       name: str(c.name, 120), phone: str(c.phone, 40), email: str(c.email, 120),
-      address: str(c.address, 300), city: str(c.city, 120), zip: str(c.zip, 10)
+      address: str(c.address, 300), city: str(c.city, 120), zip: str(c.zip, 10), province
     },
-    items, subtotal, shipping, total: subtotal + shipping,
-    assembly: !!b.assembly,
+    items, subtotal, discount, coupon: couponCode,
+    shippingMethod: ship.label, shipping: ship.cost,
+    total: Math.round((subtotal - discount + ship.cost) * 100) / 100,
+    eta: prov && ship.method !== 'express' ? prov.eta : ship.method === 'express' ? '24/48 h' : '',
     payment, notes: str(b.notes, 1000), adminNotes: ''
   };
+  for (const i of items) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = Math.max(0, (p.stock || 0) - i.qty); }
+  if (str(b.newsletter) && /^[^\s@]+@[^\s@]+$/.test(order.customer.email) && !db.subscribers.some((s) => s.email === order.customer.email.toLowerCase())) {
+    db.subscribers.unshift({ email: order.customer.email.toLowerCase(), createdAt: order.createdAt });
+  }
   db.orders.unshift(order);
   await saveDb();
   res.json({ ok: true, id: order.id, total: order.total });
@@ -166,8 +280,8 @@ app.post('/api/admin/logout', async (req, res) => {
   res.set('Set-Cookie', 'mb_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
-app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ user: req.admin.u }));
-app.get('/api/admin/data', requireAdmin, (req, res) => res.json(db));
+app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ user: req.admin.u, storage: store.kind, persistent: store.persistent }));
+app.get('/api/admin/data', requireAdmin, (req, res) => res.json({ ...db, _storage: { kind: store.kind, persistent: store.persistent } }));
 
 // Productos
 function cleanProduct(b, existing = {}) {
@@ -186,7 +300,10 @@ function cleanProduct(b, existing = {}) {
     featured: !!b.featured,
     bestseller: !!b.bestseller,
     active: b.active !== false,
-    stock: parseInt(b.stock, 10) || 0
+    stock: parseInt(b.stock, 10) || 0,
+    extras: (Array.isArray(b.extras) ? b.extras : []).map((e) => ({ name: str(e.name, 120), price: num(e.price) })).filter((e) => e.name),
+    specs: (Array.isArray(b.specs) ? b.specs : []).map((e) => ({ key: str(e.key, 60), value: str(e.value, 200) })).filter((e) => e.key && e.value),
+    related: (Array.isArray(b.related) ? b.related : []).map((x) => str(x, 60)).filter((x) => db.products.some((p) => p.id === x)).slice(0, 12)
   };
   p.price = sizes.length ? Math.min(...sizes.map((s) => s.price)) : num(b.price);
   return p;
@@ -221,6 +338,7 @@ function cleanCategory(b, existing = {}) {
     ...existing,
     name: str(b.name, 120),
     description: str(b.description, 1000),
+    guide: str(b.guide, 20000),
     image: str(b.image, 500),
     order: parseInt(b.order, 10) || 0,
     active: b.active !== false
@@ -273,10 +391,15 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   const b = req.body || {};
   const s = { ...db.settings };
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
-    'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText']) {
+    'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
+    'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
-  for (const k of ['giftThreshold', 'giftAmount', 'shippingCost']) if (b[k] !== undefined) s[k] = num(b[k]);
+  for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold']) if (b[k] !== undefined) s[k] = num(b[k]);
+  if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
+  if (Array.isArray(b.popularSearches)) s.popularSearches = b.popularSearches.map((x) => str(x, 60)).filter(Boolean).slice(0, 10);
+  if (Array.isArray(b.provinces)) s.provinces = b.provinces.map((x) => ({ name: str(x.name, 60), eta: str(x.eta, 60) })).filter((x) => x.name);
+  if (b.social && typeof b.social === 'object') s.social = Object.fromEntries(['instagram', 'tiktok', 'facebook', 'youtube'].map((k) => [k, str(b.social[k], 300)]));
   if (Array.isArray(b.trustStrip)) s.trustStrip = b.trustStrip.map((x) => str(x, 120)).filter(Boolean);
   if (Array.isArray(b.deliveryZones)) s.deliveryZones = b.deliveryZones.map((x) => str(x, 80)).filter(Boolean);
   if (Array.isArray(b.promises)) s.promises = b.promises.map((x) => ({ title: str(x.title, 120), text: str(x.text, 400) })).filter((x) => x.title);
@@ -303,6 +426,109 @@ app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), async (re
   res.json({ urls });
 });
 
+// Opiniones
+app.put('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
+  const r = db.reviews.find((x) => x.id === req.params.id);
+  if (!r) return res.status(404).json({ error: 'No encontrada' });
+  const b = req.body || {};
+  if (['pendiente', 'aprobada', 'rechazada'].includes(b.status)) r.status = b.status;
+  if (b.reply !== undefined) r.reply = str(b.reply, 2000);
+  await saveDb();
+  res.json(r);
+});
+app.delete('/api/admin/reviews/:id', requireAdmin, async (req, res) => {
+  db.reviews = db.reviews.filter((x) => x.id !== req.params.id);
+  await saveDb();
+  res.json({ ok: true });
+});
+
+// Cupones
+function cleanCoupon(b, existing = {}) {
+  return {
+    ...existing,
+    code: str(b.code, 40).toUpperCase().replace(/\s+/g, ''),
+    type: b.type === 'fixed' ? 'fixed' : 'percent',
+    value: num(b.value),
+    minAmount: num(b.minAmount),
+    maxUses: parseInt(b.maxUses, 10) || 0,
+    expires: /^\d{4}-\d{2}-\d{2}$/.test(b.expires || '') ? b.expires : '',
+    active: b.active !== false,
+    uses: existing.uses || 0
+  };
+}
+app.post('/api/admin/coupons', requireAdmin, async (req, res) => {
+  const c = cleanCoupon(req.body || {}, { id: uid('cp') });
+  if (!c.code || !(c.value > 0)) return res.status(400).json({ error: 'Indica código y valor' });
+  if (db.coupons.some((x) => x.code === c.code)) return res.status(400).json({ error: 'Ese código ya existe' });
+  db.coupons.unshift(c);
+  await saveDb();
+  res.json(c);
+});
+app.put('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
+  const i = db.coupons.findIndex((x) => x.id === req.params.id);
+  if (i < 0) return res.status(404).json({ error: 'No encontrado' });
+  const c = cleanCoupon(req.body || {}, db.coupons[i]);
+  if (!c.code || !(c.value > 0)) return res.status(400).json({ error: 'Indica código y valor' });
+  if (db.coupons.some((x) => x.code === c.code && x.id !== c.id)) return res.status(400).json({ error: 'Ese código ya existe' });
+  db.coupons[i] = c;
+  await saveDb();
+  res.json(c);
+});
+app.delete('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
+  db.coupons = db.coupons.filter((x) => x.id !== req.params.id);
+  await saveDb();
+  res.json({ ok: true });
+});
+
+// Suscriptores
+app.delete('/api/admin/subscribers/:email', requireAdmin, async (req, res) => {
+  db.subscribers = db.subscribers.filter((x) => x.email !== req.params.email);
+  await saveDb();
+  res.json({ ok: true });
+});
+app.get('/api/admin/subscribers.csv', requireAdmin, async (req, res) => {
+  res.set('Content-Disposition', 'attachment; filename="suscriptores.csv"').type('text/csv');
+  res.send('email,fecha\n' + db.subscribers.map((s) => `${s.email},${s.createdAt.slice(0, 10)}`).join('\n'));
+});
+
+// Páginas y blog
+function cleanPage(b, existing = {}) {
+  return {
+    ...existing,
+    title: str(b.title, 200),
+    kind: b.kind === 'blog' ? 'blog' : 'info',
+    excerpt: str(b.excerpt, 400),
+    image: str(b.image, 500),
+    content: str(b.content, 50000),
+    footer: !!b.footer,
+    active: b.active !== false,
+    createdAt: existing.createdAt || new Date().toISOString()
+  };
+}
+app.post('/api/admin/pages', requireAdmin, async (req, res) => {
+  if (!str(req.body?.title)) return res.status(400).json({ error: 'El título es obligatorio' });
+  const p = cleanPage(req.body, { id: uid('pg') });
+  p.slug = uniqueSlug(db.pages, req.body.slug || p.title, p.id);
+  db.pages.push(p);
+  await saveDb();
+  res.json(p);
+});
+app.put('/api/admin/pages/:id', requireAdmin, async (req, res) => {
+  const i = db.pages.findIndex((x) => x.id === req.params.id);
+  if (i < 0) return res.status(404).json({ error: 'No encontrada' });
+  if (!str(req.body?.title)) return res.status(400).json({ error: 'El título es obligatorio' });
+  const p = cleanPage(req.body, db.pages[i]);
+  p.slug = uniqueSlug(db.pages, req.body.slug || p.title, p.id);
+  db.pages[i] = p;
+  await saveDb();
+  res.json(p);
+});
+app.delete('/api/admin/pages/:id', requireAdmin, async (req, res) => {
+  db.pages = db.pages.filter((x) => x.id !== req.params.id);
+  await saveDb();
+  res.json({ ok: true });
+});
+
 // Copia de seguridad
 app.get('/api/admin/export', requireAdmin, async (req, res) => {
   res.set('Content-Disposition', `attachment; filename="moblervia-${new Date().toISOString().slice(0, 10)}.json"`);
@@ -311,7 +537,9 @@ app.get('/api/admin/export', requireAdmin, async (req, res) => {
 app.post('/api/admin/import', requireAdmin, async (req, res) => {
   const b = req.body;
   if (!b || !Array.isArray(b.products) || !Array.isArray(b.categories)) return res.status(400).json({ error: 'Archivo no válido' });
-  db = { categories: b.categories, products: b.products, orders: Array.isArray(b.orders) ? b.orders : db.orders, settings: b.settings || db.settings };
+  const keep = (k) => (Array.isArray(b[k]) ? b[k] : db[k]);
+  db = { categories: b.categories, products: b.products, settings: b.settings || db.settings,
+    orders: keep('orders'), pages: keep('pages'), reviews: keep('reviews'), coupons: keep('coupons'), subscribers: keep('subscribers') };
   await saveDb();
   res.json({ ok: true });
 });

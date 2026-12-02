@@ -39,6 +39,7 @@ async function reload() {
   D = await api('/api/admin/data');
   $('#newOrders').textContent = D.orders.filter((o) => o.status === 'nuevo').length || '';
   $('#storageWarn').hidden = D._storage?.persistent !== false;
+  $('#pendingReviews').textContent = (D.reviews || []).filter((r) => r.status === 'pendiente').length || '';
 }
 async function boot() {
   try { await reload(); } catch { return; }
@@ -57,6 +58,10 @@ const views = {
   orders: { title: 'Pedidos', render: orders },
   products: { title: 'Productos', render: products },
   categories: { title: 'Categorías', render: categories },
+  reviews: { title: 'Opiniones', render: reviews },
+  coupons: { title: 'Cupones de descuento', render: coupons },
+  subscribers: { title: 'Suscriptores', render: subscribers },
+  pages: { title: 'Páginas y blog', render: pages },
   settings: { title: 'Ajustes de la tienda', render: settings },
   backup: { title: 'Copia de seguridad', render: backup }
 };
@@ -85,6 +90,8 @@ function dashboard(el) {
       <div class="stat"><span>Ventas totales</span><strong>${eur(valid.reduce((a, o) => a + o.total, 0))}</strong></div>
       <div class="stat"><span>Productos activos</span><strong>${D.products.filter((p) => p.active !== false).length} / ${D.products.length}</strong></div>
       <div class="stat"><span>Sin stock</span><strong>${D.products.filter((p) => p.stock <= 0).length}</strong></div>
+      <div class="stat"><span>Opiniones pendientes</span><strong><a href="#reviews">${(D.reviews || []).filter((r) => r.status === 'pendiente').length}</a></strong></div>
+      <div class="stat"><span>Suscriptores</span><strong><a href="#subscribers">${(D.subscribers || []).length}</a></strong></div>
     </div>
     <div class="grid2">
       <div class="card"><h2>Últimos pedidos</h2>${D.orders.length ? `<table><tbody>${D.orders.slice(0, 6).map((o) => `<tr data-order="${o.id}" style="cursor:pointer"><td><strong>${o.id}</strong><br><small class="muted">${fdate(o.createdAt)}</small></td><td>${esc(o.customer.name)}</td><td>${eur(o.total)}</td><td><span class="tag ${o.status.replace(' ', '-')}">${o.status}</span></td></tr>`).join('')}</tbody></table>` : '<p class="empty">Aún no hay pedidos.</p>'}</div>
@@ -127,17 +134,19 @@ function orderModal(id) {
           <dt>Nombre</dt><dd>${esc(o.customer.name)}</dd>
           <dt>Teléfono</dt><dd><a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a> · <a href="https://wa.me/${waPhone}" target="_blank" rel="noopener">WhatsApp</a></dd>
           <dt>Email</dt><dd>${esc(o.customer.email) || '—'}</dd>
-          <dt>Dirección</dt><dd>${esc(o.customer.address)}<br>${esc(o.customer.zip)} ${esc(o.customer.city)}</dd>
+          <dt>Dirección</dt><dd>${esc(o.customer.address)}<br>${esc(o.customer.zip)} ${esc(o.customer.city)}${o.customer.province ? ` (${esc(o.customer.province)})` : ''}</dd>
         </dl></div>
         <div><h3>Pedido</h3><dl class="kv">
           <dt>Fecha</dt><dd>${fdate(o.createdAt)}</dd>
-          <dt>Pago</dt><dd>${PAY[o.payment] || o.payment}</dd>
-          <dt>Montaje</dt><dd>${o.assembly ? 'Sí' : 'No'}</dd>
+          <dt>Pago</dt><dd>${PAY[o.payment] || o.payment}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
+          <dt>Envío</dt><dd>${esc(o.shippingMethod || '—')}${o.eta ? ` · ${esc(o.eta)}` : ''}</dd>
+          ${o.assembly ? '<dt>Montaje</dt><dd>Sí</dd>' : ''}
           <dt>Notas</dt><dd>${esc(o.notes) || '—'}</dd>
         </dl></div>
       </div>
       <table class="order-items"><thead><tr><th>Producto</th><th>Medida</th><th>Acabado</th><th>Uds.</th><th>Precio</th></tr></thead>
-        <tbody>${o.items.map((i) => `<tr><td>${esc(i.name)}</td><td>${esc(i.size) || '—'}</td><td>${esc(i.finish) || '—'}</td><td>${i.qty}</td><td>${eur(i.price * i.qty)}</td></tr>`).join('')}
+        <tbody>${o.items.map((i) => `<tr><td>${esc(i.name)}${(i.extras || []).length ? `<br><small class="muted">+ ${i.extras.map((e) => `${esc(e.name)} (${eur(e.price)})`).join(', ')}</small>` : ''}</td><td>${esc(i.size) || '—'}</td><td>${esc(i.finish) || '—'}</td><td>${i.qty}</td><td>${eur(i.price * i.qty)}</td></tr>`).join('')}
+        ${o.discount ? `<tr><td colspan="4" style="text-align:right">Descuento (${esc(o.coupon)})</td><td>−${eur(o.discount)}</td></tr>` : ''}
         <tr><td colspan="4" style="text-align:right">Envío</td><td>${eur(o.shipping)}</td></tr>
         <tr><td colspan="4" style="text-align:right"><strong>Total</strong></td><td><strong>${eur(o.total)}</strong></td></tr></tbody></table>
       <div class="grid2">
@@ -228,7 +237,10 @@ function productModal(p = {}) {
   const st = {
     images: [...(p.images || [])],
     finishes: [...(p.finishes || [])],
-    sizes: (p.sizes || []).map((s) => ({ ...s }))
+    sizes: (p.sizes || []).map((s) => ({ ...s })),
+    extras: (p.extras || []).map((e) => ({ ...e })),
+    specs: (p.specs || []).map((e) => ({ ...e })),
+    related: new Set(p.related || [])
   };
   openModal(`
     <form id="pf">
@@ -264,6 +276,22 @@ function productModal(p = {}) {
           <div style="display:flex;gap:8px"><input id="finIn" placeholder="Ej. Roble natural"><button type="button" class="btn" id="finAdd">Añadir</button></div>
         </fieldset>
 
+        <fieldset><legend>Extras opcionales (montaje, retirada, tapa partida…)</legend>
+          <p class="muted" style="margin:0 0 8px">El cliente los marca en la ficha y se suman al precio.</p>
+          <div class="rows" id="extras"></div>
+          <button type="button" class="btn sm" id="addExtra" style="margin-top:8px">+ Añadir extra</button>
+        </fieldset>
+
+        <fieldset><legend>Características (se usan también como filtros)</legend>
+          <div class="rows" id="specs"></div>
+          <button type="button" class="btn sm" id="addSpec" style="margin-top:8px">+ Añadir característica</button>
+        </fieldset>
+
+        <fieldset><legend>«Completa tu compra» (productos recomendados)</legend>
+          <input id="relQ" placeholder="Buscar producto para recomendar">
+          <div class="rel-list" id="rel"></div>
+        </fieldset>
+
         <fieldset><legend>Visibilidad</legend><div class="grid3">
           <label class="check"><input type="checkbox" name="active" ${p.active !== false ? 'checked' : ''}> Visible en la tienda</label>
           <label class="check"><input type="checkbox" name="bestseller" ${p.bestseller ? 'checked' : ''}> Lo más vendido</label>
@@ -291,7 +319,25 @@ function productModal(p = {}) {
     $('#fins').innerHTML = st.finishes.map((f, i) => `<span class="chip">${esc(f)}<button type="button" data-fx="${i}" aria-label="Quitar">✕</button></span>`).join('') || '<span class="muted">Sin acabados</span>';
     $$('[data-fx]').forEach((b) => (b.onclick = () => { st.finishes.splice(+b.dataset.fx, 1); drawFins(); }));
   };
-  drawImgs(); drawSizes(); drawFins();
+  const pairRows = (key, elId, a, b, pa, pb, typeB = 'text') => {
+    const box = $('#' + elId);
+    box.innerHTML = st[key].map((x, i) => `<div class="row-item"><input data-pa="${i}" value="${esc(x[a])}" placeholder="${pa}"><input data-pb="${i}" type="${typeB}" ${typeB === 'number' ? 'step="0.01" min="0"' : ''} value="${esc(x[b])}" placeholder="${pb}"><button type="button" class="btn sm danger" data-px="${i}">✕</button></div>`).join('');
+    $$('[data-pa]', box).forEach((i) => (i.oninput = () => (st[key][+i.dataset.pa][a] = i.value)));
+    $$('[data-pb]', box).forEach((i) => (i.oninput = () => (st[key][+i.dataset.pb][b] = i.value)));
+    $$('[data-px]', box).forEach((btn) => (btn.onclick = () => { st[key].splice(+btn.dataset.px, 1); pairRows(key, elId, a, b, pa, pb, typeB); }));
+  };
+  const drawExtras = () => pairRows('extras', 'extras', 'name', 'price', 'Ej. Montaje en casa', 'Precio €', 'number');
+  const drawSpecs = () => pairRows('specs', 'specs', 'key', 'value', 'Ej. Firmeza', 'Ej. Media');
+  const drawRel = () => {
+    const q = ($('#relQ').value || '').toLowerCase();
+    const list = D.products.filter((x) => x.id !== p.id && (st.related.has(x.id) || (q && x.name.toLowerCase().includes(q))));
+    $('#rel').innerHTML = list.map((x) => `<label class="check"><input type="checkbox" data-rel="${x.id}" ${st.related.has(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="muted">Busca un producto para añadirlo. Si no eliges ninguno se muestran complementos automáticamente.</span>';
+    $$('[data-rel]').forEach((c) => (c.onchange = () => { c.checked ? st.related.add(c.dataset.rel) : st.related.delete(c.dataset.rel); }));
+  };
+  $('#relQ').oninput = drawRel;
+  $('#addExtra').onclick = () => { st.extras.push({ name: '', price: '' }); drawExtras(); };
+  $('#addSpec').onclick = () => { st.specs.push({ key: '', value: '' }); drawSpecs(); };
+  drawImgs(); drawSizes(); drawFins(); drawExtras(); drawSpecs(); drawRel();
 
   $('#imgFile').onchange = async (e) => {
     try { st.images.push(...(await uploadFiles(e.target.files))); drawImgs(); toast('Imágenes subidas'); } catch (ex) { toast(ex.message, true); }
@@ -310,7 +356,8 @@ function productModal(p = {}) {
       name: f.elements.name.value, type: f.elements.type.value, categoryId: f.elements.categoryId.value, description: f.elements.description.value,
       slug: f.elements.slug.value, stock: f.elements.stock.value, price: f.elements.price.value, comparePrice: f.elements.comparePrice.value,
       active: f.elements.active.checked, bestseller: f.elements.bestseller.checked, featured: f.elements.featured.checked,
-      images: st.images, finishes: st.finishes, sizes: st.sizes.filter((s) => s.label)
+      images: st.images, finishes: st.finishes, sizes: st.sizes.filter((s) => s.label),
+      extras: st.extras.filter((x) => x.name), specs: st.specs.filter((x) => x.key && x.value), related: [...st.related]
     };
     if (!body.sizes.length && body.price === '') { $('#pfErr').textContent = 'Indica un precio o añade al menos una medida.'; return; }
     try {
@@ -347,6 +394,7 @@ function categoryModal(c = {}) {
       <label>URL (slug)<input name="slug" value="${esc(c.slug)}" placeholder="automático"></label>
       <label>Orden<input name="order" type="number" value="${c.order ?? D.categories.length}"></label>
       <label class="full">Imagen (URL)<div style="display:flex;gap:8px"><input name="image" value="${esc(c.image)}" placeholder="Vacío = foto del primer producto"><label class="btn" style="display:inline-flex">Subir<input type="file" id="cImg" accept="image/*" hidden></label></div></label>
+      <label class="full">Guía de compra (aparece bajo los productos, con «Ver más»)<textarea name="guide" rows="8" placeholder="## Título&#10;Texto del párrafo&#10;- Punto de lista">${esc(c.guide)}</textarea><small class="muted">Formato: «## » para títulos, «- » para listas, **texto** para negrita.</small></label>
       <label class="check"><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''}> Visible</label>
     </div><div class="error" id="cfErr"></div></div>
     <div class="modal-foot"><button type="button" class="btn" data-dismiss>Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
@@ -354,7 +402,7 @@ function categoryModal(c = {}) {
   $('#cf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, image: f.elements.image.value, active: f.elements.active.checked };
+    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, image: f.elements.image.value, guide: f.elements.guide.value, active: f.elements.active.checked };
     try { await api(c.id ? '/api/admin/categories/' + c.id : '/api/admin/categories', { method: c.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Categoría guardada'); }
     catch (ex) { $('#cfErr').textContent = ex.message; }
   };
@@ -385,12 +433,32 @@ function settings(el) {
       ${inp('address', 'Dirección')}${inp('mapsUrl', 'Enlace de Google Maps')}
     </div></div>
 
-    <div class="card"><h2>Entregas y promociones</h2><div class="grid3">
-      <label>Gastos de envío (€)<input name="shippingCost" type="number" step="0.01" min="0" value="${s.shippingCost ?? 0}"></label>
-      <label>Regalo a partir de (€)<input name="giftThreshold" type="number" step="0.01" min="0" value="${s.giftThreshold ?? 0}"></label>
+    <div class="card"><h2>Envíos</h2><div class="grid3">
+      <label>Envío estándar (€)<input name="standardShippingCost" type="number" step="0.01" min="0" value="${s.standardShippingCost ?? 0}"></label>
+      <label>Envío gratis desde (€, 0 = nunca)<input name="freeShippingFrom" type="number" step="0.01" min="0" value="${s.freeShippingFrom ?? 0}"></label>
+      ${inp('standardShippingLabel', 'Nombre del envío estándar')}
+      <label class="check"><input type="checkbox" name="expressEnabled" ${s.expressEnabled ? 'checked' : ''}> Ofrecer entrega exprés</label>
+      <label>Exprés (€)<input name="expressShippingCost" type="number" step="0.01" min="0" value="${s.expressShippingCost ?? 0}"></label>
+      ${inp('expressShippingLabel', 'Nombre del envío exprés')}
+      <label class="full">Provincias con exprés (separadas por coma)<input name="expressZones" value="${esc(s.expressZones)}" placeholder="Valencia, Alicante"></label>
+    </div>
+    <h3 style="margin-top:16px">Plazo de entrega por provincia</h3>
+    <p class="muted">Escribe el plazo (ej. «2-4 días laborables») o <strong>no</strong> si no envías a esa provincia.</p>
+    <div class="prov-grid">${(s.provinces || []).map((p, i) => `<label>${esc(p.name)}<input data-prov="${i}" value="${esc(p.eta)}"></label>`).join('')}</div>
+    </div>
+
+    <div class="card"><h2>Promociones y ficha de producto</h2><div class="grid3">
+      <label>Regalo a partir de (€, 0 = sin regalo)<input name="giftThreshold" type="number" step="0.01" min="0" value="${s.giftThreshold ?? 0}"></label>
       <label>Valor del regalo (€)<input name="giftAmount" type="number" step="0.01" min="0" value="${s.giftAmount ?? 0}"></label>
-      <label class="full">Prefijos de código postal con entrega (separados por coma, vacío = todos)<input name="deliveryZips" value="${esc(s.deliveryZips)}" placeholder="46, 03"></label>
-      <label class="full">Poblaciones de reparto (una por línea)<textarea name="deliveryZones" rows="4">${esc((s.deliveryZones || []).join('\n'))}</textarea></label>
+      <label>Avisar «quedan pocas» con stock ≤<input name="lowStockThreshold" type="number" min="0" value="${s.lowStockThreshold ?? 0}"></label>
+      <label class="full">Texto «Envío y entrega» de la ficha<textarea name="shippingInfo" rows="3">${esc(s.shippingInfo)}</textarea></label>
+      <label class="full">Texto «Devoluciones y garantía» de la ficha<textarea name="returnsInfo" rows="3">${esc(s.returnsInfo)}</textarea></label>
+      <label class="full">Búsquedas populares (una por línea)<textarea name="popularSearches" rows="3">${esc((s.popularSearches || []).join('\n'))}</textarea></label>
+    </div></div>
+
+    <div class="card"><h2>Newsletter y redes sociales</h2><div class="grid2">
+      ${inp('newsletterTitle', 'Título del bloque newsletter')}${inp('newsletterText', 'Texto del bloque newsletter')}
+      ${['instagram', 'tiktok', 'facebook', 'youtube'].map((k) => `<label>${k[0].toUpperCase() + k.slice(1)} (URL)<input name="social_${k}" value="${esc(s.social?.[k])}" placeholder="https://"></label>`).join('')}
     </div></div>
 
     <div class="card"><h2>Bloque «Así trabajamos»</h2><div class="rows" id="proms"></div><button type="button" class="btn sm" id="addProm" style="margin-top:8px">+ Añadir</button></div>
@@ -412,9 +480,127 @@ function settings(el) {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
     const lines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
-    d.trustStrip = lines(d.trustStrip); d.deliveryZones = lines(d.deliveryZones);
+    d.trustStrip = lines(d.trustStrip); d.popularSearches = lines(d.popularSearches);
+    d.expressEnabled = e.target.elements.expressEnabled.checked;
+    d.provinces = (s.provinces || []).map((p, i) => ({ name: p.name, eta: $(`[data-prov="${i}"]`).value.trim() }));
+    d.social = {}; for (const k of ['instagram', 'tiktok', 'facebook', 'youtube']) { d.social[k] = d['social_' + k] || ''; delete d['social_' + k]; }
     d.promises = st.promises; d.faqs = st.faqs;
     try { await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(d) }); await reload(); toast('Ajustes guardados'); } catch (ex) { toast(ex.message, true); }
+  };
+}
+
+/* ---------- Opiniones ---------- */
+const RSTAT = ['pendiente', 'aprobada', 'rechazada'];
+function reviews(el) {
+  el.innerHTML = `<p class="muted">Los clientes dejan opiniones en cada producto. Solo se publican las que apruebas.</p>
+    <div class="filters"><select id="rs"><option value="pendiente">Pendientes</option><option value="aprobada">Aprobadas</option><option value="rechazada">Rechazadas</option><option value="">Todas</option></select></div>
+    <div id="rlist"></div>`;
+  const draw = () => {
+    const f = $('#rs').value;
+    const list = (D.reviews || []).filter((r) => !f || r.status === f);
+    $('#rlist').innerHTML = list.length ? list.map((r) => `<div class="card review-card">
+      <div class="rc-head"><strong>${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</strong> <span class="tag ${r.status === 'aprobada' ? 'on' : r.status === 'pendiente' ? 'nuevo' : 'off'}">${r.status}</span>
+        <span class="muted">${esc(r.name)} · ${fdate(r.createdAt)} · ${esc(r.productName || '')}</span></div>
+      ${r.title ? `<h3>${esc(r.title)}</h3>` : ''}<p>${esc(r.text)}</p>
+      <label>Respuesta pública (opcional)<textarea data-reply="${r.id}" rows="2">${esc(r.reply)}</textarea></label>
+      <div class="rc-actions">
+        ${r.status !== 'aprobada' ? `<button class="btn sm primary" data-st="aprobada" data-id="${r.id}">Aprobar</button>` : ''}
+        ${r.status !== 'rechazada' ? `<button class="btn sm" data-st="rechazada" data-id="${r.id}">Rechazar</button>` : ''}
+        <button class="btn sm" data-save="${r.id}">Guardar respuesta</button>
+        <button class="btn sm danger" data-del="${r.id}">Eliminar</button>
+      </div></div>`).join('') : '<p class="empty">No hay opiniones en esta lista.</p>';
+    const upd = async (id, body, msg) => { try { await api('/api/admin/reviews/' + id, { method: 'PUT', body: JSON.stringify(body) }); await reload(); draw(); toast(msg); } catch (ex) { toast(ex.message, true); } };
+    $$('[data-st]', el).forEach((b) => (b.onclick = () => upd(b.dataset.id, { status: b.dataset.st, reply: $(`[data-reply="${b.dataset.id}"]`).value }, b.dataset.st === 'aprobada' ? 'Opinión publicada' : 'Opinión rechazada')));
+    $$('[data-save]', el).forEach((b) => (b.onclick = () => upd(b.dataset.save, { reply: $(`[data-reply="${b.dataset.save}"]`).value }, 'Respuesta guardada')));
+    $$('[data-del]', el).forEach((b) => (b.onclick = async () => { if (!confirm('¿Eliminar esta opinión?')) return; await api('/api/admin/reviews/' + b.dataset.del, { method: 'DELETE' }); await reload(); draw(); toast('Opinión eliminada'); }));
+  };
+  $('#rs').onchange = draw;
+  draw();
+}
+
+/* ---------- Cupones ---------- */
+function coupons(el) {
+  $('#viewActions').innerHTML = '<button class="btn primary" id="newCp">+ Nuevo cupón</button>';
+  $('#newCp').onclick = () => couponModal();
+  const list = D.coupons || [];
+  el.innerHTML = `<p class="muted">Si hay al menos un cupón activo, aparece el campo «Código de descuento» en el pago.</p>
+  <div class="table-wrap"><table><thead><tr><th>Código</th><th>Descuento</th><th>Pedido mínimo</th><th>Usos</th><th>Caduca</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${list.map((c) => `<tr><td><strong>${esc(c.code)}</strong></td><td>${c.type === 'percent' ? c.value + ' %' : eur(c.value)}</td><td>${c.minAmount ? eur(c.minAmount) : '—'}</td>
+      <td>${c.uses || 0}${c.maxUses ? ' / ' + c.maxUses : ''}</td><td>${c.expires || '—'}</td>
+      <td><span class="tag ${c.active !== false ? 'on' : 'off'}">${c.active !== false ? 'Activo' : 'Inactivo'}</span></td>
+      <td class="actions"><button class="btn sm" data-edit="${c.id}">Editar</button> <button class="btn sm danger" data-del="${c.id}">🗑</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Aún no hay cupones.</td></tr>'}
+  </tbody></table></div>`;
+  $$('[data-edit]', el).forEach((b) => (b.onclick = () => couponModal(list.find((c) => c.id === b.dataset.edit))));
+  $$('[data-del]', el).forEach((b) => (b.onclick = async () => { if (!confirm('¿Eliminar este cupón?')) return; await api('/api/admin/coupons/' + b.dataset.del, { method: 'DELETE' }); await reload(); route(); toast('Cupón eliminado'); }));
+}
+function couponModal(c = {}) {
+  openModal(`<form id="cpf">
+    <div class="modal-head"><h2>${c.id ? 'Editar cupón' : 'Nuevo cupón'}</h2><button type="button" class="btn ghost" data-dismiss>✕</button></div>
+    <div class="modal-body"><div class="grid2">
+      <label>Código *<input name="code" required value="${esc(c.code)}" placeholder="BIENVENIDA10" style="text-transform:uppercase"></label>
+      <label>Tipo<select name="type"><option value="percent" ${c.type !== 'fixed' ? 'selected' : ''}>Porcentaje (%)</option><option value="fixed" ${c.type === 'fixed' ? 'selected' : ''}>Importe fijo (€)</option></select></label>
+      <label>Valor *<input name="value" type="number" step="0.01" min="0" required value="${c.value ?? ''}"></label>
+      <label>Pedido mínimo (€)<input name="minAmount" type="number" step="0.01" min="0" value="${c.minAmount || ''}"></label>
+      <label>Usos máximos (vacío = ilimitado)<input name="maxUses" type="number" min="0" value="${c.maxUses || ''}"></label>
+      <label>Caduca el<input name="expires" type="date" value="${esc(c.expires)}"></label>
+      <label class="check"><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''}> Activo</label>
+    </div><div class="error" id="cpErr"></div></div>
+    <div class="modal-foot"><button type="button" class="btn" data-dismiss>Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
+  $('#cpf').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const body = { code: f.code.value, type: f.type.value, value: f.value.value, minAmount: f.minAmount.value, maxUses: f.maxUses.value, expires: f.expires.value, active: f.active.checked };
+    try { await api(c.id ? '/api/admin/coupons/' + c.id : '/api/admin/coupons', { method: c.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Cupón guardado'); }
+    catch (ex) { $('#cpErr').textContent = ex.message; }
+  };
+}
+
+/* ---------- Suscriptores ---------- */
+function subscribers(el) {
+  const list = D.subscribers || [];
+  $('#viewActions').innerHTML = list.length ? '<a class="btn primary" href="/api/admin/subscribers.csv">Descargar CSV</a>' : '';
+  el.innerHTML = `<p class="muted">Personas que se han apuntado a las ofertas desde la web o al hacer un pedido.</p>
+  <div class="table-wrap"><table><thead><tr><th>Email</th><th>Fecha</th><th></th></tr></thead><tbody>
+    ${list.map((s) => `<tr><td>${esc(s.email)}</td><td>${fdate(s.createdAt)}</td><td class="actions"><button class="btn sm danger" data-del="${esc(s.email)}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Aún no hay suscriptores.</td></tr>'}
+  </tbody></table></div>`;
+  $$('[data-del]', el).forEach((b) => (b.onclick = async () => { if (!confirm(`¿Quitar ${b.dataset.del}?`)) return; await api('/api/admin/subscribers/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' }); await reload(); route(); }));
+}
+
+/* ---------- Páginas y blog ---------- */
+function pages(el) {
+  $('#viewActions').innerHTML = '<button class="btn primary" id="newPg">+ Nueva página</button> <button class="btn" id="newPost">+ Nueva entrada de blog</button>';
+  $('#newPg').onclick = () => pageModal({ kind: 'info', footer: true });
+  $('#newPost').onclick = () => pageModal({ kind: 'blog' });
+  const list = D.pages || [];
+  const row = (p) => `<tr><td><strong>${esc(p.title)}</strong><br><small class="muted">/#/pagina/${esc(p.slug)}</small></td><td>${p.kind === 'blog' ? 'Blog' : 'Página'}${p.footer ? ' · en el pie' : ''}</td>
+    <td><span class="tag ${p.active !== false ? 'on' : 'off'}">${p.active !== false ? 'Publicada' : 'Oculta'}</span></td>
+    <td class="actions"><a class="btn sm" href="/#/pagina/${esc(p.slug)}" target="_blank">Ver</a> <button class="btn sm" data-edit="${p.id}">Editar</button> <button class="btn sm danger" data-del="${p.id}">🗑</button></td></tr>`;
+  el.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Título</th><th>Tipo</th><th>Estado</th><th></th></tr></thead><tbody>${list.map(row).join('') || '<tr><td colspan="4" class="empty">Sin páginas.</td></tr>'}</tbody></table></div>
+    <p class="muted">Las páginas legales (privacidad, aviso legal, términos) traen un texto de ejemplo: edítalas con los datos de tu empresa.</p>`;
+  $$('[data-edit]', el).forEach((b) => (b.onclick = () => pageModal(list.find((p) => p.id === b.dataset.edit))));
+  $$('[data-del]', el).forEach((b) => (b.onclick = async () => { if (!confirm('¿Eliminar esta página?')) return; await api('/api/admin/pages/' + b.dataset.del, { method: 'DELETE' }); await reload(); route(); toast('Página eliminada'); }));
+}
+function pageModal(p = {}) {
+  openModal(`<form id="pgf">
+    <div class="modal-head"><h2>${p.id ? 'Editar' : 'Nueva'} ${p.kind === 'blog' ? 'entrada de blog' : 'página'}</h2><button type="button" class="btn ghost" data-dismiss>✕</button></div>
+    <div class="modal-body"><div class="grid2">
+      <label class="full">Título *<input name="title" required value="${esc(p.title)}"></label>
+      <label>Tipo<select name="kind"><option value="info" ${p.kind !== 'blog' ? 'selected' : ''}>Página</option><option value="blog" ${p.kind === 'blog' ? 'selected' : ''}>Blog</option></select></label>
+      <label>URL (slug)<input name="slug" value="${esc(p.slug)}" placeholder="automático"></label>
+      <label class="full">Resumen (para el listado del blog)<input name="excerpt" value="${esc(p.excerpt)}"></label>
+      <label class="full">Imagen<div style="display:flex;gap:8px"><input name="image" value="${esc(p.image)}" placeholder="URL (opcional)"><label class="btn">Subir<input type="file" id="pgImg" accept="image/*" hidden></label></div></label>
+      <label class="full">Contenido<textarea name="content" rows="14">${esc(p.content)}</textarea><small class="muted">Formato: «## » para títulos, «- » para listas, **texto** para negrita.</small></label>
+      <label class="check"><input type="checkbox" name="footer" ${p.footer ? 'checked' : ''}> Enlazar en el pie de página</label>
+      <label class="check"><input type="checkbox" name="active" ${p.active !== false ? 'checked' : ''}> Publicada</label>
+    </div><div class="error" id="pgErr"></div></div>
+    <div class="modal-foot"><button type="button" class="btn" data-dismiss>Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
+  $('#pgImg').onchange = async (e) => { try { const [u] = await uploadFiles(e.target.files); $('#pgf').elements.image.value = u; } catch (ex) { toast(ex.message, true); } };
+  $('#pgf').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const body = { title: f.title.value, kind: f.kind.value, slug: f.slug.value, excerpt: f.excerpt.value, image: f.image.value, content: f.content.value, footer: f.footer.checked, active: f.active.checked };
+    try { await api(p.id ? '/api/admin/pages/' + p.id : '/api/admin/pages', { method: p.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Página guardada'); }
+    catch (ex) { $('#pgErr').textContent = ex.message; }
   };
 }
 

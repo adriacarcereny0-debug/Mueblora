@@ -3,11 +3,17 @@ const fs = require('fs');
 const path = require('path');
 
 const SEED = () => JSON.parse(JSON.stringify(require('./data/seed')));
+// Completa datos antiguos con los campos nuevos (sin tocar lo que ya existe)
 const normalize = (db) => {
-  db.categories ||= [];
-  db.products ||= [];
-  db.orders ||= [];
+  const seed = SEED();
+  for (const k of ['categories', 'products', 'orders', 'reviews', 'coupons', 'subscribers']) db[k] ||= [];
+  db.pages ||= seed.pages;
   db.settings ||= {};
+  for (const [k, v] of Object.entries(seed.settings)) if (db.settings[k] === undefined) db.settings[k] = v;
+  for (const p of db.products) {
+    const sp = seed.products.find((x) => x.id === p.id) || {};
+    for (const k of ['extras', 'specs', 'related']) if (!Array.isArray(p[k])) p[k] = sp[k] || [];
+  }
   return db;
 };
 
