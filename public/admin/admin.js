@@ -35,7 +35,11 @@ $('#loginForm').onsubmit = async (e) => {
 $('#logout').onclick = async () => { await fetch('/api/admin/logout', { method: 'POST' }); showLogin(); };
 $('#menu').onclick = () => $('#sidebar').classList.toggle('open');
 
-async function reload() { D = await api('/api/admin/data'); $('#newOrders').textContent = D.orders.filter((o) => o.status === 'nuevo').length || ''; }
+async function reload() {
+  D = await api('/api/admin/data');
+  $('#newOrders').textContent = D.orders.filter((o) => o.status === 'nuevo').length || '';
+  $('#storageWarn').hidden = D._storage?.persistent !== false;
+}
 async function boot() {
   try { await reload(); } catch { return; }
   $('#login').hidden = true; $('#app').hidden = false;
@@ -188,11 +192,36 @@ function products(el) {
   draw();
 }
 
+// Reduce las fotos a 1600 px como máximo antes de subirlas (más rápido y dentro del límite de Vercel)
+function shrink(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return Promise.resolve(file);
+  return new Promise((resolve) => {
+    const im = new Image();
+    const url = URL.createObjectURL(file);
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+      if (k === 1 && file.size < 1.5e6) return resolve(file);
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const ctx = c.getContext('2d');
+      if (file.type !== 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+      ctx.drawImage(im, 0, 0, c.width, c.height);
+      const type = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      c.toBlob((b) => resolve(b ? new File([b], file.name.replace(/\.\w+$/, '') + (type === 'image/png' ? '.png' : '.jpg'), { type }) : file), type, 0.85);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    im.src = url;
+  });
+}
 async function uploadFiles(files) {
-  const fd = new FormData();
-  [...files].forEach((f) => fd.append('files', f));
-  const j = await api('/api/admin/upload', { method: 'POST', body: fd });
-  return j.urls;
+  const urls = [];
+  for (const f of [...files]) {
+    const fd = new FormData();
+    fd.append('files', await shrink(f));
+    urls.push(...(await api('/api/admin/upload', { method: 'POST', body: fd })).urls);
+  }
+  return urls;
 }
 
 function productModal(p = {}) {

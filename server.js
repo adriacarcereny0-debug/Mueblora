@@ -4,44 +4,30 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+const { createStore } = require('./store');
+
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
-const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'moblervia';
-
-fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const store = createStore();
 
 // ---------- Secreto de sesión ----------
 function loadSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
-  const f = path.join(DATA_DIR, '.secret');
+  if (store.kind === 'postgres' || process.env.VERCEL) {
+    return crypto.createHash('sha256').update(`moblervia:${ADMIN_USER}:${ADMIN_PASSWORD}:${process.env.DATABASE_URL || process.env.POSTGRES_URL || ''}`).digest('hex');
+  }
+  const dir = process.env.DATA_DIR || path.join(__dirname, 'data');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, '.secret');
   if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'));
   return fs.readFileSync(f, 'utf8').trim();
 }
 const SECRET = loadSecret();
 
-// ---------- Base de datos JSON ----------
+// ---------- Datos ----------
 let db;
-function loadDb() {
-  if (!fs.existsSync(DB_FILE)) {
-    const seed = require('./data/seed');
-    fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2));
-  }
-  db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
-  db.categories ||= [];
-  db.products ||= [];
-  db.orders ||= [];
-  db.settings ||= {};
-}
-function saveDb() {
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, DB_FILE);
-}
-loadDb();
+const saveDb = () => store.save(db);
 
 const uid = (prefix) => prefix + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
 const slugify = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -88,12 +74,18 @@ const safeEq = (a, b) => {
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '5mb' }));
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
+app.get('/uploads/:id', async (req, res, next) => {
+  try {
+    const img = await store.getImage(req.params.id);
+    if (!img) return res.status(404).end();
+    res.type(img.mime).set('Cache-Control', 'public, max-age=31536000, immutable').send(img.data);
+  } catch (e) { next(e); }
+});
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // Imagen de ejemplo generada (SVG) para productos sin foto
 const PALETTE = ['#c9b79c', '#a8b5a2', '#b9a4a0', '#9fb1bf', '#cdbf9f', '#b3a8c4'];
-app.get('/placeholder/:text', (req, res) => {
+app.get('/placeholder/:text', async (req, res) => {
   const text = str(req.params.text.replace(/\.svg$/, ''), 40).replace(/[<>&"]/g, '');
   const h = [...text].reduce((a, c) => a + c.charCodeAt(0), 0);
   const bg = PALETTE[h % PALETTE.length];
@@ -105,8 +97,13 @@ app.get('/placeholder/:text', (req, res) => {
   );
 });
 
+// Carga los datos en cada petición a la API (varias instancias en Vercel comparten la base de datos)
+app.use('/api', async (req, res, next) => {
+  try { db = await store.load(); next(); } catch (e) { next(e); }
+});
+
 // ---------- API pública ----------
-app.get('/api/store', (req, res) => {
+app.get('/api/store', async (req, res) => {
   res.json({
     settings: db.settings,
     categories: db.categories.filter((c) => c.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
@@ -114,7 +111,7 @@ app.get('/api/store', (req, res) => {
   });
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   const b = req.body || {};
   const c = b.customer || {};
   if (!str(c.name) || !str(c.phone) || !str(c.address)) return res.status(400).json({ error: 'Faltan datos de contacto o dirección' });
@@ -150,12 +147,12 @@ app.post('/api/orders', (req, res) => {
     payment, notes: str(b.notes, 1000), adminNotes: ''
   };
   db.orders.unshift(order);
-  saveDb();
+  await saveDb();
   res.json({ ok: true, id: order.id, total: order.total });
 });
 
 // ---------- API admin ----------
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
   const { user, password } = req.body || {};
   if (!safeEq(user || '', ADMIN_USER) || !safeEq(password || '', ADMIN_PASSWORD)) {
     return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
@@ -165,7 +162,7 @@ app.post('/api/admin/login', (req, res) => {
   res.set('Set-Cookie', `mb_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}`);
   res.json({ ok: true });
 });
-app.post('/api/admin/logout', (req, res) => {
+app.post('/api/admin/logout', async (req, res) => {
   res.set('Set-Cookie', 'mb_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
@@ -194,27 +191,27 @@ function cleanProduct(b, existing = {}) {
   p.price = sizes.length ? Math.min(...sizes.map((s) => s.price)) : num(b.price);
   return p;
 }
-app.post('/api/admin/products', requireAdmin, (req, res) => {
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
   if (!str(req.body?.name)) return res.status(400).json({ error: 'El nombre es obligatorio' });
   const p = cleanProduct(req.body, { id: uid('p') });
   p.slug = uniqueSlug(db.products, req.body.slug || p.name, p.id);
   db.products.unshift(p);
-  saveDb();
+  await saveDb();
   res.json(p);
 });
-app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const i = db.products.findIndex((x) => x.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'No encontrado' });
   if (!str(req.body?.name)) return res.status(400).json({ error: 'El nombre es obligatorio' });
   const p = cleanProduct(req.body, db.products[i]);
   p.slug = uniqueSlug(db.products, req.body.slug || p.name, p.id);
   db.products[i] = p;
-  saveDb();
+  await saveDb();
   res.json(p);
 });
-app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
   db.products = db.products.filter((x) => x.id !== req.params.id);
-  saveDb();
+  await saveDb();
   res.json({ ok: true });
 });
 
@@ -229,50 +226,50 @@ function cleanCategory(b, existing = {}) {
     active: b.active !== false
   };
 }
-app.post('/api/admin/categories', requireAdmin, (req, res) => {
+app.post('/api/admin/categories', requireAdmin, async (req, res) => {
   if (!str(req.body?.name)) return res.status(400).json({ error: 'El nombre es obligatorio' });
   const c = cleanCategory(req.body, { id: uid('c') });
   c.slug = uniqueSlug(db.categories, req.body.slug || c.name, c.id);
   db.categories.push(c);
-  saveDb();
+  await saveDb();
   res.json(c);
 });
-app.put('/api/admin/categories/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   const i = db.categories.findIndex((x) => x.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'No encontrada' });
   const c = cleanCategory(req.body, db.categories[i]);
   c.slug = uniqueSlug(db.categories, req.body.slug || c.name, c.id);
   db.categories[i] = c;
-  saveDb();
+  await saveDb();
   res.json(c);
 });
-app.delete('/api/admin/categories/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   if (db.products.some((p) => p.categoryId === req.params.id)) {
     return res.status(400).json({ error: 'La categoría tiene productos. Muévelos o elimínalos antes.' });
   }
   db.categories = db.categories.filter((x) => x.id !== req.params.id);
-  saveDb();
+  await saveDb();
   res.json({ ok: true });
 });
 
 // Pedidos
 const ORDER_STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
-app.put('/api/admin/orders/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const o = db.orders.find((x) => x.id === req.params.id);
   if (!o) return res.status(404).json({ error: 'No encontrado' });
   if (req.body.status && ORDER_STATUSES.includes(req.body.status)) o.status = req.body.status;
   if (req.body.adminNotes !== undefined) o.adminNotes = str(req.body.adminNotes, 2000);
-  saveDb();
+  await saveDb();
   res.json(o);
 });
-app.delete('/api/admin/orders/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   db.orders = db.orders.filter((x) => x.id !== req.params.id);
-  saveDb();
+  await saveDb();
   res.json({ ok: true });
 });
 
 // Ajustes
-app.put('/api/admin/settings', requireAdmin, (req, res) => {
+app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   const b = req.body || {};
   const s = { ...db.settings };
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
@@ -285,43 +282,53 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   if (Array.isArray(b.promises)) s.promises = b.promises.map((x) => ({ title: str(x.title, 120), text: str(x.text, 400) })).filter((x) => x.title);
   if (Array.isArray(b.faqs)) s.faqs = b.faqs.map((x) => ({ q: str(x.q, 300), a: str(x.a, 3000) })).filter((x) => x.q);
   db.settings = s;
-  saveDb();
+  await saveDb();
   res.json(s);
 });
 
 // Subida de imágenes
+const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
-    filename: (req, file, cb) => {
-      const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' }[file.mimetype];
-      cb(null, uid('img') + ext);
-    }
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.mimetype))
 });
-app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), (req, res) => {
-  res.json({ urls: (req.files || []).map((f) => '/uploads/' + f.filename) });
+app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), async (req, res) => {
+  const urls = [];
+  for (const f of req.files || []) {
+    const id = uid('img') + EXT[f.mimetype];
+    await store.saveImage(id, f.mimetype, f.buffer);
+    urls.push('/uploads/' + id);
+  }
+  res.json({ urls });
 });
 
 // Copia de seguridad
-app.get('/api/admin/export', requireAdmin, (req, res) => {
+app.get('/api/admin/export', requireAdmin, async (req, res) => {
   res.set('Content-Disposition', `attachment; filename="moblervia-${new Date().toISOString().slice(0, 10)}.json"`);
   res.json(db);
 });
-app.post('/api/admin/import', requireAdmin, (req, res) => {
+app.post('/api/admin/import', requireAdmin, async (req, res) => {
   const b = req.body;
   if (!b || !Array.isArray(b.products) || !Array.isArray(b.categories)) return res.status(400).json({ error: 'Archivo no válido' });
   db = { categories: b.categories, products: b.products, orders: Array.isArray(b.orders) ? b.orders : db.orders, settings: b.settings || db.settings };
-  saveDb();
+  await saveDb();
   res.json({ ok: true });
 });
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public/admin/index.html')));
 app.use('/api', (req, res) => res.status(404).json({ error: 'No encontrado' }));
 
-app.listen(PORT, () => {
-  console.log(`Moblervia en http://localhost:${PORT}  ·  Admin: http://localhost:${PORT}/admin`);
-  if (!process.env.ADMIN_PASSWORD) console.log('⚠  Usando contraseña de admin por defecto. Define ADMIN_PASSWORD en producción.');
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(err.status || 500).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'La imagen es demasiado grande' : 'Error del servidor' });
 });
+
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Moblervia en http://localhost:${PORT}  ·  Admin: http://localhost:${PORT}/admin  ·  datos: ${store.kind}`);
+    if (!process.env.ADMIN_PASSWORD) console.log('⚠  Usando contraseña de admin por defecto. Define ADMIN_PASSWORD en producción.');
+  });
+}
