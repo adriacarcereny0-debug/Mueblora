@@ -10,6 +10,15 @@ const normalize = (db) => {
   db.pages ||= seed.pages;
   db.settings ||= {};
   for (const [k, v] of Object.entries(seed.settings)) if (db.settings[k] === undefined) db.settings[k] = v;
+  // Textos por defecto antiguos -> nuevos (solo si no se han editado)
+  const OLD = {
+    heroTitle: 'Descansa como mereces',
+    heroSubtitle: 'Canapés, colchones y sofás con entrega en 24/48 h y pago al recibir.',
+    newsletterTitle: '¡Ofertas flash!',
+    newsletterText: 'Apúntate y recibe antes que nadie nuestras ofertas y últimas unidades.'
+  };
+  for (const [k, v] of Object.entries(OLD)) if (db.settings[k] === v) db.settings[k] = seed.settings[k];
+  if (JSON.stringify(db.settings.trustStrip) === '["Pago contra reembolso","Paga con Bizum","Canapés de madera","Exposición física","Atención por WhatsApp"]') db.settings.trustStrip = seed.settings.trustStrip;
   for (const p of db.products) {
     const sp = seed.products.find((x) => x.id === p.id) || {};
     for (const k of ['extras', 'specs', 'related']) if (!Array.isArray(p[k])) p[k] = sp[k] || [];

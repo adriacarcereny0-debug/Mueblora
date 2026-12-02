@@ -18,7 +18,7 @@ async function api(url, opts = {}) {
 }
 function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => (t.className = 'toast'), 2600); }
 const catName = (id) => D.categories.find((c) => c.id === id)?.name || '—';
-const pimg = (p) => p.images?.[0] || `/placeholder/${encodeURIComponent(p.type || p.name)}.svg`;
+const pimg = (p) => p.images?.[0] || '/placeholder/mini.svg';
 
 /* ---------- Login ---------- */
 function showLogin() { $('#app').hidden = true; $('#login').hidden = false; }
@@ -182,7 +182,7 @@ function products(el) {
       (!a || (a === 'on') === (p.active !== false)));
     $('#ptb').innerHTML = list.length ? list.map((p) => `<tr>
       <td><img class="thumb" src="${esc(pimg(p))}" alt=""></td>
-      <td><strong>${esc(p.name)}</strong><br><small class="muted">${esc(p.type)}${p.bestseller ? ' · ⭐ Más vendido' : ''}${p.featured ? ' · Destacado' : ''}</small></td>
+      <td><strong>${esc(p.name)}</strong><br><small class="muted">${esc(p.type)}${p.bestseller ? ' · ⭐ Más vendido' : ''}${p.featured ? ' · Destacado' : ''}${p.images?.length ? '' : ' · <span class="tag off">Sin foto</span>'}</small></td>
       <td>${esc(catName(p.categoryId))}</td>
       <td>${p.sizes?.length > 1 ? '<small class="muted">desde</small> ' : ''}${eur(p.price)}${p.comparePrice ? `<br><small class="muted"><s>${eur(p.comparePrice)}</s></small>` : ''}</td>
       <td>${p.stock <= 0 ? '<span class="tag nuevo">Agotado</span>' : p.stock}</td>
@@ -424,7 +424,7 @@ function settings(el) {
     <div class="card"><h2>Portada (hero)</h2><div class="grid2">
       ${inp('heroTitle', 'Título')}${inp('heroSubtitle', 'Subtítulo')}
       ${inp('heroCta', 'Texto del botón')}${inp('heroCtaLink', 'Enlace del botón')}
-      <label class="full">Imagen de fondo<div style="display:flex;gap:8px"><input name="heroImage" value="${esc(s.heroImage)}" placeholder="Vacío = degradado"><label class="btn">Subir<input type="file" id="heroUp" accept="image/*" hidden></label></div></label>
+      <label class="full">Imagen de fondo<div style="display:flex;gap:8px"><input name="heroImage" value="${esc(s.heroImage)}" placeholder="Vacío = fondo liso"><label class="btn">Subir<input type="file" id="heroUp" accept="image/*" hidden></label></div></label>
     </div></div>
 
     <div class="card"><h2>Contacto y exposición</h2><div class="grid2">

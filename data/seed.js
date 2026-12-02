@@ -124,9 +124,9 @@ const settings = {
   tagline: 'Muebles y descanso con entrega a domicilio',
   announcement: 'BLACK FRIDAY · Hasta -50% en canapés y colchones',
   announcementLink: '#/c/ofertas',
-  trustStrip: ['Pago contra reembolso', 'Paga con Bizum', 'Canapés de madera', 'Exposición física', 'Atención por WhatsApp'],
-  heroTitle: 'Descansa como mereces',
-  heroSubtitle: 'Canapés, colchones y sofás con entrega en 24/48 h y pago al recibir.',
+  trustStrip: ['Pago al recibir: efectivo o Bizum', 'Envío gratis desde 99 €', 'Exposición en Valencia'],
+  heroTitle: 'Canapés, colchones y sofás',
+  heroSubtitle: 'Entrega a domicilio en toda la Península. Pagas al recibir, en efectivo o por Bizum.',
   heroImage: '',
   heroCta: 'Ver packs',
   heroCtaLink: '#/c/packs',
@@ -142,10 +142,10 @@ const settings = {
   deliveryZones: ['Valencia', 'Torrent', 'Paterna', 'Mislata', 'Burjassot', 'Manises', 'Alaquàs', 'Xirivella'],
   deliveryZips: '46',
   promises: [
-    { title: 'Entrega 24/48 h', text: 'En las zonas de reparto habituales.' },
+    { title: 'Entrega 24/48 h', text: 'En Valencia y alrededores.' },
     { title: 'Pago al recibir', text: 'En efectivo al recibirlo (contra reembolso) o por Bizum.' },
     { title: '3 años de garantía', text: 'En todos nuestros productos.' },
-    { title: 'Montaje opcional', text: 'Te lo dejamos todo montado.' }
+    { title: 'Montaje opcional', text: 'Lo montamos y nos llevamos el embalaje.' }
   ],
   faqs: [
     { q: '¿Cómo puedo pagar?', a: 'Puedes pagar en efectivo al recibir el pedido (contra reembolso) o por Bizum.' },
@@ -168,8 +168,8 @@ const settings = {
   shippingInfo: 'Te llamamos antes de la entrega para acordar día y franja horaria. Entregamos en la habitación que elijas y, si lo contratas, lo dejamos montado y nos llevamos el embalaje.',
   returnsInfo: 'Tienes 14 días naturales desde la entrega para devolver el producto si está sin usar y con su embalaje. Todos los productos tienen 3 años de garantía. Si algo llega dañado, escríbenos por WhatsApp con una foto en las primeras 24 h y lo solucionamos.',
   social: { instagram: '', tiktok: '', facebook: '', youtube: '' },
-  newsletterTitle: '¡Ofertas flash!',
-  newsletterText: 'Apúntate y recibe antes que nadie nuestras ofertas y últimas unidades.'
+  newsletterTitle: 'Ofertas por email',
+  newsletterText: 'Te escribimos cuando bajamos precios o entran últimas unidades. Nada más.'
 };
 
 function provinces() {

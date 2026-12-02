@@ -83,17 +83,16 @@ app.get('/uploads/:id', async (req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
-// Imagen de ejemplo generada (SVG) para productos sin foto
-const PALETTE = ['#c9b79c', '#a8b5a2', '#b9a4a0', '#9fb1bf', '#cdbf9f', '#b3a8c4'];
-app.get('/placeholder/:text', async (req, res) => {
-  const text = str(req.params.text.replace(/\.svg$/, ''), 40).replace(/[<>&"]/g, '');
-  const h = [...text].reduce((a, c) => a + c.charCodeAt(0), 0);
-  const bg = PALETTE[h % PALETTE.length];
+// Marcador neutro para productos que aún no tienen foto (no inventa ninguna imagen)
+const NOIMG_ICON = '<g fill="none" stroke="#b4b1ab" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">' +
+  '<rect x="225" y="215" width="150" height="120" rx="6"/><circle cx="262" cy="252" r="11"/><path d="m232 322 46-44 30 28 22-18 38 34"/></g>';
+app.get('/placeholder/:text', (req, res) => {
+  const mini = /^mini/.test(req.params.text);
   res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><rect width="600" height="600" fill="${bg}"/>` +
-    `<g fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="10" stroke-linejoin="round">` +
-    `<rect x="120" y="250" width="360" height="130" rx="14"/><path d="M120 300V220a20 20 0 0 1 20-20h320a20 20 0 0 1 20 20v80"/><path d="M150 380v40M450 380v40"/></g>` +
-    `<text x="300" y="500" text-anchor="middle" font-family="Georgia,serif" font-size="34" fill="#fff">${text}</text></svg>`
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><rect width="600" height="600" fill="#f1f0ed"/>' +
+    (mini ? `<g transform="translate(-300 -250) scale(2)">${NOIMG_ICON}</g>` :
+      NOIMG_ICON + '<text x="300" y="385" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="21" letter-spacing="1" fill="#8d8a84">IMAGEN NO DISPONIBLE</text>') +
+    '</svg>'
   );
 });
 
