@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (n) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n || 0);
 const fdate = (d) => new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 const STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
-const PAY = { contrareembolso: 'Contra reembolso', bizum: 'Bizum', transferencia: 'Transferencia' };
+const PAY = { contrareembolso: 'Contra reembolso (efectivo)', bizum: 'Bizum', transferencia: 'Transferencia' };
 
 let D = { products: [], categories: [], orders: [], settings: {} };
 

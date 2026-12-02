@@ -133,7 +133,7 @@ app.post('/api/orders', async (req, res) => {
   }
   const subtotal = items.reduce((a, i) => a + i.price * i.qty, 0);
   const shipping = num(db.settings.shippingCost);
-  const payment = ['contrareembolso', 'bizum', 'transferencia'].includes(b.payment) ? b.payment : 'contrareembolso';
+  const payment = ['contrareembolso', 'bizum'].includes(b.payment) ? b.payment : 'contrareembolso';
   const order = {
     id: 'MB' + (1000 + db.orders.length + 1),
     createdAt: new Date().toISOString(),

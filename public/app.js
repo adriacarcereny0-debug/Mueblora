@@ -137,7 +137,7 @@ function home() {
   <div class="trust-bar">
     <div><strong>★ 5,0</strong><span>Valoración de clientes</span></div>
     <div><strong>Entrega a domicilio</strong><span>En 24/48 h en zonas de reparto</span></div>
-    <div><strong>Pago al recibir</strong><span>Efectivo, Bizum o transferencia</span></div>
+    <div><strong>Pago al recibir</strong><span>Contra reembolso en efectivo o Bizum</span></div>
     <div><strong>Exposición</strong><span>${esc(s.hours || '')}</span></div>
     <div><strong>Trato directo</strong><span>${esc(s.phone || '')}</span></div>
   </div>
@@ -345,7 +345,7 @@ function mountProduct(slug) {
         </div>
         <a class="btn wa block" style="margin-bottom:20px" target="_blank" rel="noopener" href="${wa(`Hola, me interesa: ${p.name}${st.size ? ' ' + st.size : ''}${st.finish ? ' (' + st.finish + ')' : ''}`)}">Consultar por WhatsApp</a>
         <ul class="perks">
-          <li>Pago al recibir: efectivo, Bizum o transferencia</li>
+          <li>Pago contra reembolso en efectivo o por Bizum</li>
           <li>Entrega en 24/48 h en zonas de reparto</li>
           <li>3 años de garantía</li>
           <li>Montaje opcional</li>
@@ -377,9 +377,8 @@ function checkout() {
         <div class="field"><label for="f_zip">Código postal</label><input id="f_zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code"></div>
       </div>
       <h3 style="margin-top:8px">Forma de pago</h3>
-      <label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Pago al recibir</strong><small>Pagas en efectivo cuando llega tu pedido.</small></span></label>
-      <label class="radio-card"><input type="radio" name="payment" value="bizum"><span><strong>Bizum</strong><small>Te enviamos los datos al confirmar el pedido.</small></span></label>
-      <label class="radio-card"><input type="radio" name="payment" value="transferencia"><span><strong>Transferencia</strong><small>Te enviamos el número de cuenta al confirmar.</small></span></label>
+      <label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Contra reembolso (efectivo)</strong><small>Pagas en efectivo al repartidor cuando llega tu pedido.</small></span></label>
+      <label class="radio-card"><input type="radio" name="payment" value="bizum"><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>
       <label class="radio-card"><input type="checkbox" name="assembly"><span><strong>Quiero montaje</strong><small>Te confirmamos el precio del montaje por teléfono.</small></span></label>
       <div class="field"><label for="f_notes">Notas para la entrega</label><textarea id="f_notes" name="notes" rows="3" placeholder="Piso, horario preferido…"></textarea></div>
       <div class="error" id="coError" role="alert"></div>
@@ -443,7 +442,7 @@ function chrome() {
   $('#navInner').innerHTML = S.categories.map((c) => `<a href="#/c/${esc(c.slug)}" data-slug="${esc(c.slug)}" class="${c.slug === 'ofertas' ? 'sale' : ''}">${esc(c.name)}</a>`).join('');
   $('#footer').innerHTML = `<div class="wrap">
     <div class="footer-grid">
-      <div><a class="logo" href="#/">${esc(s.storeName)}</a><p>${esc(s.footerText || '')}</p><div class="pay-icons"><span>Contra reembolso</span><span>Bizum</span><span>Transferencia</span></div></div>
+      <div><a class="logo" href="#/">${esc(s.storeName)}</a><p>${esc(s.footerText || '')}</p><div class="pay-icons"><span>Contra reembolso</span><span>Bizum</span></div></div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="#/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="#/info/contacto">Contacto</a></li><li><a href="#/" data-faq>Preguntas frecuentes</a></li><li><a href="#/info/envios">Envíos</a></li><li><a href="#/info/devoluciones">Devoluciones y garantía</a></li><li><a href="#/info/terminos">Términos</a></li><li><a href="#/info/privacidad">Privacidad</a></li><li><a href="#/info/aviso-legal">Aviso legal</a></li></ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>

@@ -124,7 +124,7 @@ const settings = {
   tagline: 'Muebles y descanso con entrega a domicilio',
   announcement: 'BLACK FRIDAY · Hasta -50% en canapés y colchones',
   announcementLink: '#/c/ofertas',
-  trustStrip: ['Pago contra reembolso', 'Bizum y transferencia', 'Canapés de madera', 'Exposición física', 'Atención por WhatsApp'],
+  trustStrip: ['Pago contra reembolso', 'Paga con Bizum', 'Canapés de madera', 'Exposición física', 'Atención por WhatsApp'],
   heroTitle: 'Descansa como mereces',
   heroSubtitle: 'Canapés, colchones y sofás con entrega en 24/48 h y pago al recibir.',
   heroImage: '',
@@ -143,12 +143,12 @@ const settings = {
   deliveryZips: '46',
   promises: [
     { title: 'Entrega 24/48 h', text: 'En las zonas de reparto habituales.' },
-    { title: 'Pago al recibir', text: 'Contra reembolso, Bizum o transferencia.' },
+    { title: 'Pago al recibir', text: 'En efectivo al recibirlo (contra reembolso) o por Bizum.' },
     { title: '3 años de garantía', text: 'En todos nuestros productos.' },
     { title: 'Montaje opcional', text: 'Te lo dejamos todo montado.' }
   ],
   faqs: [
-    { q: '¿Cómo puedo pagar?', a: 'Puedes pagar en efectivo al recibir el pedido, por Bizum o por transferencia.' },
+    { q: '¿Cómo puedo pagar?', a: 'Puedes pagar en efectivo al recibir el pedido (contra reembolso) o por Bizum.' },
     { q: '¿A qué zonas entregáis?', a: 'Repartimos en la provincia de Valencia. Introduce tu código postal en la web para comprobarlo.' },
     { q: '¿Los canapés son de madera?', a: 'Sí, fabricamos los canapés con tablero de madera de 25 mm, más resistente que el aglomerado fino.' },
     { q: '¿Puedo ver los productos antes de comprar?', a: 'Claro, visita nuestra exposición en el horario indicado.' }
