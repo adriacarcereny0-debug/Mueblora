@@ -1,4 +1,4 @@
-/* Mueblora · tienda (SPA con rutas hash) */
+/* Moblervia · tienda (SPA con rutas hash) */
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (n) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n || 0);
@@ -10,7 +10,7 @@ const discount = (p) => (p.comparePrice && p.comparePrice > p.price ? Math.round
 const wa = (msg = '') => `https://wa.me/${(S.settings.whatsapp || '').replace(/\D/g, '')}${msg ? '?text=' + encodeURIComponent(msg) : ''}`;
 
 /* ---------- Carrito ---------- */
-const CART_KEY = 'mueblora_cart';
+const CART_KEY = 'moblervia_cart';
 let cart = [];
 try { cart = JSON.parse(localStorage.getItem(CART_KEY)) || []; } catch { cart = []; }
 const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch {} renderCart(); };

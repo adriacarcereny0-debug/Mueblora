@@ -120,7 +120,7 @@ const products = [
 ];
 
 const settings = {
-  storeName: 'Mueblora',
+  storeName: 'Moblervia',
   tagline: 'Muebles y descanso con entrega a domicilio',
   announcement: 'BLACK FRIDAY · Hasta -50% en canapés y colchones',
   announcementLink: '#/c/ofertas',
@@ -132,7 +132,7 @@ const settings = {
   heroCtaLink: '#/c/packs',
   phone: '600 000 000',
   whatsapp: '34600000000',
-  email: 'hola@mueblora.es',
+  email: 'hola@moblervia.com',
   address: 'Calle Ejemplo 1, 46000 Valencia',
   hours: 'Lunes a sábado de 10:00 a 14:00 y de 17:00 a 20:30',
   mapsUrl: '',

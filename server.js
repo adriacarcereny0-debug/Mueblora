@@ -9,7 +9,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'mueblora';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'moblervia';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -307,7 +307,7 @@ app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), (req, res
 
 // Copia de seguridad
 app.get('/api/admin/export', requireAdmin, (req, res) => {
-  res.set('Content-Disposition', `attachment; filename="mueblora-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.set('Content-Disposition', `attachment; filename="moblervia-${new Date().toISOString().slice(0, 10)}.json"`);
   res.json(db);
 });
 app.post('/api/admin/import', requireAdmin, (req, res) => {
@@ -322,6 +322,6 @@ app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public/admin/
 app.use('/api', (req, res) => res.status(404).json({ error: 'No encontrado' }));
 
 app.listen(PORT, () => {
-  console.log(`Mueblora en http://localhost:${PORT}  ·  Admin: http://localhost:${PORT}/admin`);
+  console.log(`Moblervia en http://localhost:${PORT}  ·  Admin: http://localhost:${PORT}/admin`);
   if (!process.env.ADMIN_PASSWORD) console.log('⚠  Usando contraseña de admin por defecto. Define ADMIN_PASSWORD en producción.');
 });

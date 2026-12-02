@@ -1,7 +1,7 @@
 {
-  "name": "mueblora",
+  "name": "moblervia",
   "version": "1.0.0",
-  "description": "Tienda online de muebles Mueblora con panel de administración",
+  "description": "Tienda online de muebles Moblervia con panel de administración",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
