@@ -616,3 +616,12 @@ function backup(el) {
 }
 
 boot();
+
+// En móvil las tablas se muestran como tarjetas: cada celda lleva el nombre de su columna
+function labelTables(root) {
+  root.querySelectorAll('.table-wrap table').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    t.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => { if (heads[i] && !td.hasAttribute('colspan')) td.dataset.label = heads[i]; }));
+  });
+}
+new MutationObserver(() => labelTables(document)).observe(document.getElementById('view'), { childList: true, subtree: true });

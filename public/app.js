@@ -59,8 +59,8 @@ function addToCart(productId, size, finish, qty = 1, extras = []) {
   saveCart();
   openCart();
 }
-function openCart() { $('#cartDrawer').classList.add('open'); $('#overlay').classList.add('open'); }
-function closeCart() { $('#cartDrawer').classList.remove('open'); $('#overlay').classList.remove('open'); }
+function openCart() { $('#cartDrawer').classList.add('open'); $('#overlay').classList.add('open'); document.body.classList.add('lock'); }
+function closeCart() { $('#cartDrawer').classList.remove('open'); $('#overlay').classList.remove('open'); document.body.classList.remove('lock'); }
 function progressBox(total) {
   const s = S.settings, out = [];
   if (s.freeShippingFrom > 0 && s.standardShippingCost > 0) {
@@ -219,7 +219,7 @@ function home() {
     const ps = inCat(c.id);
     const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0;
     const maxD = Math.max(0, ...ps.map(discount));
-    const pic = c.image || ps.find((p) => p.images?.length)?.images[0] || NOIMG;
+    const pic = c.image || ps.find((p) => p.images?.length)?.images[0] || NOIMG_MINI;
     return `<a class="cat-tile" href="#/c/${esc(c.slug)}"><span class="cat-img"><img src="${esc(pic)}" alt="" loading="lazy">${maxD ? `<span class="badge">Hasta -${maxD}%</span>` : ''}</span><div><h3>${esc(c.name)}</h3><small>${ps.length} modelo${ps.length !== 1 ? 's' : ''}${ps.length ? ` · desde ${eur(min)}` : ''}</small></div></a>`;
   }).join('');
   const best = S.products.filter((p) => p.bestseller);
@@ -233,7 +233,7 @@ function home() {
       <p>${esc(s.heroSubtitle)}</p>
       <div class="hero-actions">
         <a class="btn" href="${esc(s.heroCtaLink || '#/c/packs')}">${esc(s.heroCta || 'Ver productos')}</a>
-        <a class="btn outline" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Hablar por WhatsApp</a>
+        <a class="btn outline" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">WhatsApp</a>
       </div>
     </div>
   </section>
@@ -299,7 +299,7 @@ function home() {
     <div class="faq">${(s.faqs || []).map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</div>
   </div></section>`;
 }
-const blogCard = (b) => `<a class="blog-card" href="#/pagina/${esc(b.slug)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : `<img src="${NOIMG}" alt="" loading="lazy">`}<div><h3>${esc(b.title)}</h3><p>${esc(b.excerpt || '')}</p><span class="link-more">Leer artículo</span></div></a>`;
+const blogCard = (b) => `<a class="blog-card" href="#/pagina/${esc(b.slug)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : ''}<div><h3>${esc(b.title)}</h3><p>${esc(b.excerpt || '')}</p><span class="link-more">Leer artículo</span></div></a>`;
 
 function mountConfigurator() {
   const el = $('#config');
@@ -317,7 +317,7 @@ function mountConfigurator() {
         ${p.sizes?.length ? `<div class="field"><span class="label">Medida</span><div class="chips">${p.sizes.map((x) => `<button class="chip ${x.label === s.label ? 'on' : ''}" data-size="${esc(x.label)}">${esc(x.label)}</button>`).join('')}</div></div>` : ''}
         ${p.finishes?.length ? `<div class="field"><span class="label">Acabado</span><div class="chips">${p.finishes.map((x) => `<button class="chip ${x === st.finish ? 'on' : ''}" data-finish="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
         <div class="total-line"><span>Total</span><strong>${eur(price)}</strong></div>
-        <div class="hero-actions"><button class="btn" id="cfgAdd">Añadir al carrito</button><a class="btn outline" href="#/p/${esc(p.slug)}">Ver detalles y extras</a></div>
+        <div class="hero-actions"><button class="btn" id="cfgAdd">Añadir al carrito</button><a class="btn outline" href="#/p/${esc(p.slug)}">Ver detalles</a></div>
       </div>`;
     $('#cfgPack', el).onchange = (e) => { const n = packs.find((x) => x.id === e.target.value); st = { id: n.id, size: n.sizes?.[0]?.label, finish: n.finishes?.[0] }; draw(); };
     $$('[data-size]', el).forEach((b) => (b.onclick = () => { st.size = b.dataset.size; draw(); }));
@@ -365,8 +365,8 @@ function search(q) {
   return listingShell(`<div class="breadcrumbs"><a href="#/">Inicio</a> / Buscar</div><div class="listing-head"><h1>Resultados para “${esc(q)}”</h1></div>`, '');
 }
 const listingShell = (head, after) => `<div class="wrap">${head}
-  <div class="toolbar"><button class="btn outline sm filter-toggle" id="filterToggle">☰ Filtrar</button><span class="muted" id="count"></span>
-    <select id="sort" aria-label="Ordenar"><option value="rel">Destacados</option><option value="asc">Precio: menor a mayor</option><option value="desc">Precio: mayor a menor</option><option value="disc">Mayor descuento</option><option value="rating">Mejor valorados</option><option value="name">Nombre A-Z</option></select>
+  <div class="toolbar"><span class="muted" id="count"></span><div class="tb-actions"><button class="btn outline sm filter-toggle" id="filterToggle" type="button">Filtrar<span id="fBadge"></span></button>
+    <select id="sort" aria-label="Ordenar"><option value="rel">Destacados</option><option value="asc">Precio: menor a mayor</option><option value="desc">Precio: mayor a menor</option><option value="disc">Mayor descuento</option><option value="rating">Mejor valorados</option><option value="name">Nombre A-Z</option></select></div>
   </div>
   <div class="listing"><aside class="filters" id="filters"></aside><div class="grid" id="list"></div></div>
   ${after}
@@ -374,21 +374,22 @@ const listingShell = (head, after) => `<div class="wrap">${head}
 
 function mountListing(products) {
   const F = { stock: false, min: '', max: '', sizes: new Set(), finishes: new Set(), specs: {} };
-  const uniq = (arr) => [...new Set(arr)];
-  const sizes = uniq(products.flatMap((p) => (p.sizes || []).map((s) => s.label)));
+  const uniq = (arr) => [...new Set(arr)].sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true }));
+  const op = innerWidth > 860 ? 'open' : '';
+  const sizes = [...new Set(products.flatMap((p) => (p.sizes || []).map((s) => s.label)))];
   const finishes = uniq(products.flatMap((p) => p.finishes || []));
   const specKeys = uniq(products.flatMap((p) => (p.specs || []).map((s) => s.key)))
     .map((k) => [k, uniq(products.flatMap((p) => (p.specs || []).filter((s) => s.key === k).map((s) => s.value)))])
     .filter(([, vals]) => vals.length > 1 && vals.length <= 12);
-  const group = (title, name, vals) => vals.length ? `<details class="fgroup" open><summary>${esc(title)}</summary>${vals.map((v) => `<label class="check"><input type="checkbox" data-f="${esc(name)}" value="${esc(v)}"> ${esc(v)}</label>`).join('')}</details>` : '';
+  const group = (title, name, vals) => vals.length ? `<details class="fgroup" ${op}><summary>${esc(title)}</summary>${vals.map((v) => `<label class="check"><input type="checkbox" data-f="${esc(name)}" value="${esc(v)}"> ${esc(v)}</label>`).join('')}</details>` : '';
   $('#filters').innerHTML = `
-    <div class="fhead"><strong>Filtros</strong><button class="link-btn" id="fClear">Limpiar filtros</button></div>
-    <details class="fgroup" open><summary>Disponibilidad</summary><label class="check"><input type="checkbox" id="fStock"> Solo en stock</label></details>
-    <details class="fgroup" open><summary>Precio</summary><div class="prange"><input type="number" id="fMin" placeholder="Mín €" min="0"><span>–</span><input type="number" id="fMax" placeholder="Máx €" min="0"></div></details>
+    <div class="fhead"><strong>Filtros</strong><button class="link-btn" id="fClear" type="button">Limpiar</button><button class="icon-btn mobile-close" id="fClose" type="button" aria-label="Cerrar filtros">✕</button></div>
+    <details class="fgroup" ${op}><summary>Disponibilidad</summary><label class="check"><input type="checkbox" id="fStock"> Solo en stock</label></details>
+    <details class="fgroup" ${op}><summary>Precio</summary><div class="prange"><input type="number" inputmode="numeric" id="fMin" placeholder="Mín €" min="0"><span>–</span><input type="number" inputmode="numeric" id="fMax" placeholder="Máx €" min="0"></div></details>
     ${group('Medida', 'size', sizes)}
     ${group('Acabado / color', 'finish', finishes)}
     ${specKeys.map(([k, vals]) => group(k, 'spec:' + k, vals)).join('')}
-    <button class="btn block mobile-only" id="fApply">Ver resultados</button>`;
+    <div class="f-foot mobile-only"><button class="btn block" id="fApply" type="button">Ver resultados</button></div>`;
   const draw = () => {
     const sort = $('#sort').value;
     let ps = products.filter((p) => {
@@ -409,6 +410,9 @@ function mountListing(products) {
     if (sort === 'name') ps.sort((a, b) => a.name.localeCompare(b.name, 'es'));
     if (sort === 'rel') ps.sort((a, b) => (b.featured || b.bestseller) - (a.featured || a.bestseller));
     $('#count').textContent = `${ps.length} producto${ps.length !== 1 ? 's' : ''}`;
+    $('#fApply').textContent = `Ver ${ps.length} producto${ps.length !== 1 ? 's' : ''}`;
+    const nf = (F.stock ? 1 : 0) + (F.min !== '' ? 1 : 0) + (F.max !== '' ? 1 : 0) + F.sizes.size + F.finishes.size + Object.values(F.specs).reduce((a, x) => a + x.size, 0);
+    $('#fBadge').textContent = nf ? ` (${nf})` : '';
     $('#list').innerHTML = ps.length ? ps.map(card).join('') : '<div class="empty">No hay productos con estos filtros.</div>';
   };
   $('#filters').addEventListener('change', (e) => {
@@ -424,8 +428,10 @@ function mountListing(products) {
   $('#fMin').oninput = (e) => { F.min = e.target.value; draw(); };
   $('#fMax').oninput = (e) => { F.max = e.target.value; draw(); };
   $('#fClear').onclick = () => { F.stock = false; F.min = F.max = ''; F.sizes.clear(); F.finishes.clear(); F.specs = {}; $$('#filters input').forEach((i) => (i.type === 'checkbox' ? (i.checked = false) : (i.value = ''))); draw(); };
-  $('#filterToggle').onclick = () => $('#filters').classList.toggle('open');
-  $('#fApply').onclick = () => $('#filters').classList.remove('open');
+  const fOpen = (on) => { $('#filters').classList.toggle('open', on); document.body.classList.toggle('lock', on); };
+  $('#filterToggle').onclick = () => fOpen(true);
+  $('#fApply').onclick = () => { fOpen(false); $('#list').scrollIntoView({ block: 'start' }); scrollBy(0, -140); };
+  $('#fClose').onclick = () => fOpen(false);
   $('#sort').onchange = draw;
   const gm = $('#guideMore');
   if (gm) gm.onclick = () => { const open = $('#guideBody').classList.toggle('open'); gm.textContent = open ? 'Ver menos' : 'Ver más'; };
@@ -728,10 +734,10 @@ function mountSearch() {
     const q = input.value.trim();
     if (!q) {
       const pop = S.settings.popularSearches || [];
-      drop.innerHTML = pop.length ? `<div class="sd-title">Búsquedas populares</div>${pop.map((t) => `<a href="#/buscar/${encodeURIComponent(t)}" class="sd-pop">🔍 ${esc(t)}</a>`).join('')}` : '';
+      drop.innerHTML = pop.length ? `<div class="sd-title">Búsquedas populares</div>${pop.map((t) => `<a href="#/buscar/${encodeURIComponent(t)}" class="sd-pop">${esc(t)}</a>`).join('')}` : '';
     } else {
       const res = searchProducts(q).slice(0, 6);
-      drop.innerHTML = res.length ? res.map((p) => `<a href="#/p/${esc(p.slug)}" class="sd-item"><img src="${esc(thumb(p))}" alt=""><span>${esc(p.name)}</span><strong>${eur(p.price)}</strong></a>`).join('') + `<a class="sd-all" href="#/buscar/${encodeURIComponent(q)}">Ver todos los resultados →</a>` : '<div class="sd-title">No se encontraron resultados</div>';
+      drop.innerHTML = res.length ? res.map((p) => `<a href="#/p/${esc(p.slug)}" class="sd-item"><img src="${esc(thumb(p))}" alt=""><span>${esc(p.name)}</span><strong>${eur(p.price)}</strong></a>`).join('') + `<a class="sd-all" href="#/buscar/${encodeURIComponent(q)}">Ver todos los resultados</a>` : '<div class="sd-title">No se encontraron resultados</div>';
     }
     drop.hidden = !drop.innerHTML;
   };
@@ -740,7 +746,7 @@ function mountSearch() {
   document.addEventListener('click', (e) => { if (!form.contains(e.target)) drop.hidden = true; });
   drop.addEventListener('click', () => { drop.hidden = true; input.blur(); });
   form.onsubmit = (e) => { e.preventDefault(); if (input.value.trim()) { location.hash = '#/buscar/' + encodeURIComponent(input.value.trim()); drop.hidden = true; input.blur(); } };
-  $('#searchBtn').onclick = () => { form.classList.toggle('open'); if (form.classList.contains('open')) input.focus(); };
+  $('#searchBtn').onclick = () => { setMenu(false); form.classList.toggle('open'); if (form.classList.contains('open')) input.focus(); else drop.hidden = true; };
 }
 
 /* ---------- Layout ---------- */
@@ -774,8 +780,9 @@ function route() {
   const main = $('#main');
   const [r, a, b] = parts;
   if (r === '' && location.hash === '#reviews') return;
-  $('#nav').classList.remove('open');
+  setMenu(false);
   closeCart();
+  $('#searchForm').classList.remove('open'); $('#searchDrop').hidden = true; $('#searchInput').blur();
   window._pdpObs?.disconnect();
   document.title = `${S.settings.storeName} · ${S.settings.tagline || ''}`;
   $$('#navInner a').forEach((x) => x.classList.toggle('active', r === 'c' && x.dataset.slug === a));
@@ -789,6 +796,7 @@ function route() {
   else if (r === 'blog') main.innerHTML = blogList();
   else if (r === 'pagina' || r === 'info') { main.innerHTML = pageView(a); mountPage(a); }
   else main.innerHTML = notFound();
+  document.body.classList.toggle('no-wa', r === 'checkout');
   window.scrollTo(0, 0);
 }
 
@@ -800,8 +808,14 @@ document.addEventListener('click', (e) => {
 $('#cartBtn').onclick = openCart;
 $('#cartClose').onclick = closeCart;
 $('#overlay').onclick = closeCart;
-$('#menuBtn').onclick = () => $('#nav').classList.toggle('open');
-document.addEventListener('keydown', (e) => e.key === 'Escape' && closeCart());
+function setMenu(on) {
+  $('#nav').classList.toggle('open', on);
+  $('#menuBtn').classList.toggle('on', on);
+  $('#menuBtn').setAttribute('aria-expanded', on);
+  document.body.classList.toggle('menu-open', on);
+}
+$('#menuBtn').onclick = () => { const on = !$('#nav').classList.contains('open'); setMenu(on); if (on) { $('#searchForm').classList.remove('open'); $('#searchDrop').hidden = true; } };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCart(); setMenu(false); } });
 window.addEventListener('hashchange', route);
 
 fetch('/api/store').then((r) => r.json()).then((d) => {

@@ -90,7 +90,7 @@ app.get('/placeholder/:text', (req, res) => {
   const mini = /^mini/.test(req.params.text);
   res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><rect width="600" height="600" fill="#f1f0ed"/>' +
-    (mini ? `<g transform="translate(-300 -250) scale(2)">${NOIMG_ICON}</g>` :
+    (mini ? `<g transform="translate(-150 -112.5) scale(1.5)">${NOIMG_ICON}</g>` :
       NOIMG_ICON + '<text x="300" y="385" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="21" letter-spacing="1" fill="#8d8a84">IMAGEN NO DISPONIBLE</text>') +
     '</svg>'
   );
