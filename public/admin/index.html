@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Panel · Mueblora</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <form id="loginForm" class="login-card">
+      <h1>Mueblora</h1>
+      <p class="muted">Panel de administración</p>
+      <label>Usuario<input name="user" autocomplete="username" required></label>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+      <div class="error" id="loginError" role="alert"></div>
+      <button class="btn primary block">Entrar</button>
+    </form>
+  </div>
+
+  <div id="app" class="layout" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">Mueblora <small>admin</small></div>
+      <nav>
+        <a href="#dashboard" data-view="dashboard">📊 Resumen</a>
+        <a href="#orders" data-view="orders">🧾 Pedidos <span class="pill" id="newOrders"></span></a>
+        <a href="#products" data-view="products">🛋️ Productos</a>
+        <a href="#categories" data-view="categories">🗂️ Categorías</a>
+        <a href="#settings" data-view="settings">⚙️ Ajustes de la tienda</a>
+        <a href="#backup" data-view="backup">💾 Copia de seguridad</a>
+      </nav>
+      <div class="sidebar-foot">
+        <a href="/" target="_blank" class="btn block">Ver tienda ↗</a>
+        <button class="btn ghost block" id="logout">Cerrar sesión</button>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="btn ghost menu" id="menu" aria-label="Menú">☰</button>
+        <h1 id="viewTitle"></h1>
+        <div id="viewActions"></div>
+      </header>
+      <section id="view" class="content"></section>
+    </div>
+  </div>
+
+  <dialog id="modal" class="modal"><div id="modalBody"></div></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>
