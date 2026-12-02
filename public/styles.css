@@ -593,3 +593,12 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
 }
 .wrap.page { padding-inline: 16px; }
 @media (max-width: 640px) { .page { padding-top: 24px; } .page h1 { font-size: 1.6rem; } }
+
+/* Cinta de textos en movimiento */
+.trust-strip { overflow: hidden; }
+.trust-track { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 0; width: max-content; padding: 6px 0; animation: marquee 45s linear infinite; }
+.trust-track span { white-space: nowrap; padding-right: 48px; }
+.trust-track span::before { content: '•'; margin-right: 48px; color: #9a9a9a; }
+.trust-strip:hover .trust-track { animation-play-state: paused; }
+@media (max-width: 640px) { .trust-track span:not(:first-child) { display: inline; } }
+@media (prefers-reduced-motion: reduce) { .trust-track { animation: marquee 60s linear infinite; } }

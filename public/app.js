@@ -756,7 +756,7 @@ function chrome() {
   $('#logo').textContent = s.storeName;
   $('#announcement').innerHTML = s.announcement ? `<a href="${esc(s.announcementLink || '#/')}">${esc(s.announcement)}</a>` : '';
   const items = (s.trustStrip || []).map((t) => `<span>${esc(t)}</span>`).join('');
-  $('#trustStrip').innerHTML = items;
+  const half = items.repeat(4); $('#trustStrip').innerHTML = half + half;
   $('#supportLink').href = wa();
   $('#waFloat').href = wa('Hola, tengo una consulta');
   $('#navInner').innerHTML = S.categories.map((c) => `<a href="#/c/${esc(c.slug)}" data-slug="${esc(c.slug)}" class="${c.slug === 'ofertas' ? 'sale' : ''}">${esc(c.name)}</a>`).join('');
