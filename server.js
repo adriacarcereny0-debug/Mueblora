@@ -318,9 +318,12 @@ function cleanProduct(b, existing = {}) {
     stock: parseInt(b.stock, 10) || 0,
     extras: (Array.isArray(b.extras) ? b.extras : []).map((e) => ({ name: str(e.name, 120), price: num(e.price) })).filter((e) => e.name),
     specs: (Array.isArray(b.specs) ? b.specs : []).map((e) => ({ key: str(e.key, 60), value: str(e.value, 200) })).filter((e) => e.key && e.value),
+    seoTitle: str(b.seoTitle, 120),
+    seoDescription: str(b.seoDescription, 300),
     related: (Array.isArray(b.related) ? b.related : []).map((x) => str(x, 60)).filter((x) => db.products.some((p) => p.id === x)).slice(0, 12)
   };
   p.price = sizes.length ? Math.min(...sizes.map((s) => s.price)) : num(b.price);
+  p.updatedAt = new Date().toISOString();
   return p;
 }
 app.post('/api/admin/products', requireAdmin, async (req, res) => {
@@ -356,7 +359,10 @@ function cleanCategory(b, existing = {}) {
     guide: str(b.guide, 20000),
     image: str(b.image, 500),
     order: parseInt(b.order, 10) || 0,
-    active: b.active !== false
+    seoTitle: str(b.seoTitle, 120),
+    seoDescription: str(b.seoDescription, 300),
+    active: b.active !== false,
+    updatedAt: new Date().toISOString()
   };
 }
 app.post('/api/admin/categories', requireAdmin, async (req, res) => {
@@ -424,7 +430,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'ownerNotifyEmail', 'ownerNotifySms']) {
+    'bizumPhone', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold']) if (b[k] !== undefined) s[k] = num(b[k]);
@@ -536,7 +542,8 @@ function cleanPage(b, existing = {}) {
     content: str(b.content, 50000),
     footer: !!b.footer,
     active: b.active !== false,
-    createdAt: existing.createdAt || new Date().toISOString()
+    createdAt: existing.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString()
   };
 }
 app.post('/api/admin/pages', requireAdmin, async (req, res) => {
@@ -580,6 +587,23 @@ app.post('/api/admin/import', requireAdmin, async (req, res) => {
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public/admin/index.html')));
 app.use('/api', (req, res) => res.status(404).json({ error: 'No encontrado' }));
+
+// ---------- Páginas de la tienda (SEO) ----------
+const seo = require('./seo');
+const sendSeo = (type, fn) => async (req, res, next) => {
+  try { db = await store.load(); res.type(type).set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600').send(fn(db, req)); } catch (e) { next(e); }
+};
+app.get('/sitemap.xml', sendSeo('application/xml', seo.sitemap));
+app.get('/robots.txt', sendSeo('text/plain', seo.robots));
+app.use(async (req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (/^\/(api|admin|uploads|placeholder)(\/|$)/.test(req.path) || /\.[a-z0-9]{2,5}$/i.test(req.path)) return next();
+  try {
+    db = await store.load();
+    const { status, html } = seo.render(db, req);
+    res.status(status).type('html').set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600').send(html);
+  } catch (e) { next(e); }
+});
 
 app.use((err, req, res, next) => {
   console.error(err);

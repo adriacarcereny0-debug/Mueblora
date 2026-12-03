@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{data/seed.js,store.js,server.js,notify.js}",
+      "includeFiles": "{data/seed.js,store.js,server.js,notify.js,seo.js,views/index.html}",
       "maxDuration": 15
     }
   },
@@ -24,6 +24,18 @@
     },
     {
       "source": "/placeholder/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/(.*)",
       "destination": "/api/index"
     }
   ],

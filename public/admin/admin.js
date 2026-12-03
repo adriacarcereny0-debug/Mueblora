@@ -299,6 +299,10 @@ function productModal(p = {}) {
           <div class="rel-list" id="rel"></div>
         </fieldset>
 
+<fieldset><legend>Google (SEO)</legend><div class="grid2">
+          <label class="full">Título en Google <small class="muted">(vacío = automático · ideal hasta 60 caracteres)</small><input name="seoTitle" maxlength="120" value="${esc(p.seoTitle)}" data-count="60"></label>
+          <label class="full">Descripción en Google <small class="muted">(vacío = automática · ideal 120-158 caracteres)</small><textarea name="seoDescription" rows="2" maxlength="300" data-count="158">${esc(p.seoDescription)}</textarea></label>
+        </div></fieldset>
         <fieldset><legend>Visibilidad</legend><div class="grid3">
           <label class="check"><input type="checkbox" name="active" ${p.active !== false ? 'checked' : ''}> Visible en la tienda</label>
           <label class="check"><input type="checkbox" name="bestseller" ${p.bestseller ? 'checked' : ''}> Lo más vendido</label>
@@ -363,6 +367,7 @@ function productModal(p = {}) {
       name: f.elements.name.value, type: f.elements.type.value, categoryId: f.elements.categoryId.value, description: f.elements.description.value,
       slug: f.elements.slug.value, stock: f.elements.stock.value, price: f.elements.price.value, comparePrice: f.elements.comparePrice.value,
       active: f.elements.active.checked, bestseller: f.elements.bestseller.checked, featured: f.elements.featured.checked,
+      seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value,
       images: st.images, finishes: st.finishes, sizes: st.sizes.filter((s) => s.label),
       extras: st.extras.filter((x) => x.name), specs: st.specs.filter((x) => x.key && x.value), related: [...st.related]
     };
@@ -380,7 +385,7 @@ function categories(el) {
   $('#newC').onclick = () => categoryModal();
   const list = D.categories.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   el.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Orden</th><th>Nombre</th><th>URL</th><th>Productos</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${list.map((c) => `<tr><td>${c.order ?? 0}</td><td><strong>${esc(c.name)}</strong><br><small class="muted">${esc(c.description)}</small></td><td>/#/c/${esc(c.slug)}</td>
+    ${list.map((c) => `<tr><td>${c.order ?? 0}</td><td><strong>${esc(c.name)}</strong><br><small class="muted">${esc(c.description)}</small></td><td>/c/${esc(c.slug)}</td>
       <td>${D.products.filter((p) => p.categoryId === c.id).length}</td>
       <td><span class="tag ${c.active !== false ? 'on' : 'off'}">${c.active !== false ? 'Visible' : 'Oculta'}</span></td>
       <td class="actions"><button class="btn sm" data-edit="${c.id}">Editar</button> <button class="btn sm danger" data-del="${c.id}">🗑</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Sin categorías.</td></tr>'}
@@ -402,6 +407,10 @@ function categoryModal(c = {}) {
       <label>Orden<input name="order" type="number" value="${c.order ?? D.categories.length}"></label>
       <label class="full">Imagen (URL)<div style="display:flex;gap:8px"><input name="image" value="${esc(c.image)}" placeholder="Vacío = foto del primer producto"><label class="btn" style="display:inline-flex">Subir<input type="file" id="cImg" accept="image/*" hidden></label></div></label>
       <label class="full">Guía de compra (aparece bajo los productos, con «Ver más»)<textarea name="guide" rows="8" placeholder="## Título&#10;Texto del párrafo&#10;- Punto de lista">${esc(c.guide)}</textarea><small class="muted">Formato: «## » para títulos, «- » para listas, **texto** para negrita.</small></label>
+      <div class="full"><fieldset><legend>Google (SEO)</legend><div class="grid2">
+          <label class="full">Título en Google <small class="muted">(vacío = automático · ideal hasta 60 caracteres)</small><input name="seoTitle" maxlength="120" value="${esc(c.seoTitle)}" data-count="60"></label>
+          <label class="full">Descripción en Google <small class="muted">(vacío = automática · ideal 120-158 caracteres)</small><textarea name="seoDescription" rows="2" maxlength="300" data-count="158">${esc(c.seoDescription)}</textarea></label>
+        </div></fieldset></div>
       <label class="check"><input type="checkbox" name="active" ${c.active !== false ? 'checked' : ''}> Visible</label>
     </div><div class="error" id="cfErr"></div></div>
     <div class="modal-foot"><button type="button" class="btn" data-dismiss>Cancelar</button><button class="btn primary">Guardar</button></div></form>`);
@@ -409,7 +418,7 @@ function categoryModal(c = {}) {
   $('#cf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, image: f.elements.image.value, guide: f.elements.guide.value, active: f.elements.active.checked };
+    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, image: f.elements.image.value, guide: f.elements.guide.value, seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value, active: f.elements.active.checked };
     try { await api(c.id ? '/api/admin/categories/' + c.id : '/api/admin/categories', { method: c.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Categoría guardada'); }
     catch (ex) { $('#cfErr').textContent = ex.message; }
   };
@@ -423,7 +432,7 @@ function settings(el) {
   el.innerHTML = `<form id="sf">
     <div class="card"><h2>General</h2><div class="grid2">
       ${inp('storeName', 'Nombre de la tienda')}${inp('tagline', 'Eslogan')}
-      ${inp('announcement', 'Barra de anuncio superior')}${inp('announcementLink', 'Enlace del anuncio', 'placeholder="#/c/ofertas"')}
+      ${inp('announcement', 'Barra de anuncio superior')}${inp('announcementLink', 'Enlace del anuncio', 'placeholder="/c/ofertas"')}
       <label class="full">Frases de la cinta de confianza (una por línea)<textarea name="trustStrip" rows="4">${esc((s.trustStrip || []).join('\n'))}</textarea></label>
       <label class="full">Texto del pie de página<input name="footerText" value="${esc(s.footerText)}"></label>
     </div></div>
@@ -432,6 +441,14 @@ function settings(el) {
       ${inp('heroTitle', 'Título')}${inp('heroSubtitle', 'Subtítulo')}
       ${inp('heroCta', 'Texto del botón')}${inp('heroCtaLink', 'Enlace del botón')}
       <label class="full">Imagen de fondo<div style="display:flex;gap:8px"><input name="heroImage" value="${esc(s.heroImage)}" placeholder="Vacío = fondo liso"><label class="btn">Subir<input type="file" id="heroUp" accept="image/*" hidden></label></div></label>
+    </div></div>
+
+    <div class="card"><h2>Google (SEO)</h2><div class="grid2">
+      <label class="full">Título de la portada en Google <small class="muted">(vacío = automático)</small><input name="seoTitle" maxlength="120" value="${esc(s.seoTitle)}" data-count="60"></label>
+      <label class="full">Descripción de la portada en Google <small class="muted">(vacío = automática)</small><textarea name="seoDescription" rows="2" maxlength="300" data-count="158">${esc(s.seoDescription)}</textarea></label>
+      ${inp('siteUrl', 'Dirección principal de la web (cuando tengas dominio)', 'placeholder="https://moblervia.com"')}
+      ${inp('googleVerification', 'Código de verificación de Google Search Console', 'placeholder="solo el código del content=…"')}
+      <p class="muted small full">El mapa del sitio para Google está en <a href="/sitemap.xml" target="_blank">/sitemap.xml</a>.</p>
     </div></div>
 
     <div class="card"><h2>Contacto y exposición</h2><div class="grid2">
@@ -612,9 +629,9 @@ function pages(el) {
   $('#newPg').onclick = () => pageModal({ kind: 'info', footer: true });
   $('#newPost').onclick = () => pageModal({ kind: 'blog' });
   const list = D.pages || [];
-  const row = (p) => `<tr><td><strong>${esc(p.title)}</strong><br><small class="muted">/#/pagina/${esc(p.slug)}</small></td><td>${p.kind === 'blog' ? 'Blog' : 'Página'}${p.footer ? ' · en el pie' : ''}</td>
+  const row = (p) => `<tr><td><strong>${esc(p.title)}</strong><br><small class="muted">/pagina/${esc(p.slug)}</small></td><td>${p.kind === 'blog' ? 'Blog' : 'Página'}${p.footer ? ' · en el pie' : ''}</td>
     <td><span class="tag ${p.active !== false ? 'on' : 'off'}">${p.active !== false ? 'Publicada' : 'Oculta'}</span></td>
-    <td class="actions"><a class="btn sm" href="/#/pagina/${esc(p.slug)}" target="_blank">Ver</a> <button class="btn sm" data-edit="${p.id}">Editar</button> <button class="btn sm danger" data-del="${p.id}">🗑</button></td></tr>`;
+    <td class="actions"><a class="btn sm" href="/pagina/${esc(p.slug)}" target="_blank">Ver</a> <button class="btn sm" data-edit="${p.id}">Editar</button> <button class="btn sm danger" data-del="${p.id}">🗑</button></td></tr>`;
   el.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Título</th><th>Tipo</th><th>Estado</th><th></th></tr></thead><tbody>${list.map(row).join('') || '<tr><td colspan="4" class="empty">Sin páginas.</td></tr>'}</tbody></table></div>
     <p class="muted">Las páginas legales (privacidad, aviso legal, términos) traen un texto de ejemplo: edítalas con los datos de tu empresa.</p>`;
   $$('[data-edit]', el).forEach((b) => (b.onclick = () => pageModal(list.find((p) => p.id === b.dataset.edit))));
@@ -665,3 +682,13 @@ function labelTables(root) {
   });
 }
 new MutationObserver(() => labelTables(document)).observe(document.getElementById('view'), { childList: true, subtree: true });
+
+// Contador de caracteres en los campos de Google
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t.dataset || !t.dataset.count) return;
+  let c = t.parentElement.querySelector('.count');
+  if (!c) { c = document.createElement('small'); c.className = 'count muted'; t.after(c); }
+  const n = t.value.length, max = +t.dataset.count;
+  c.textContent = `${n} caracteres${n > max ? ' · Google puede cortarlo' : ''}`;
+});

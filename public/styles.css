@@ -608,3 +608,5 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
 .footer .logo img { background: #faf6f2; border-radius: 6px; padding: 3px; width: 36px; height: 36px; }
 @media (max-width: 760px) { .logo { gap: 7px; } .logo img { width: 28px; height: 29px; } }
 .header .logo { color: #46331f; }
+.seo-links { padding-left: 18px; line-height: 1.9; }
+.footer .seo-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }

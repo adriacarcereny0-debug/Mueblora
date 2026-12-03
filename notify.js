@@ -64,7 +64,7 @@ const payText = (o, s) => o.payment === 'bizum'
 function compose(event, o, s, base) {
   const shop = s.storeName || 'la tienda';
   const first = (o.customer.name || '').split(' ')[0];
-  const track = base ? `${base}/#/seguimiento/${o.id}` : '';
+  const track = base ? `${base}/seguimiento/${o.id}` : '';
   const lines = o.items.map((i) => `${i.qty} x ${i.name}${[i.size, i.finish].filter(Boolean).length ? ` (${[i.size, i.finish].filter(Boolean).join(', ')})` : ''}${i.extras?.length ? ` + ${i.extras.map((e) => e.name).join(', ')}` : ''} — ${eur(i.price * i.qty)}`);
   const T = {
     nuevo: {

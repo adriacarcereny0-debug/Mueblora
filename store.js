@@ -18,6 +18,7 @@ const normalize = (db) => {
     newsletterText: 'Apúntate y recibe antes que nadie nuestras ofertas y últimas unidades.'
   };
   for (const [k, v] of Object.entries(OLD)) if (db.settings[k] === v) db.settings[k] = seed.settings[k];
+  for (const k of ['announcementLink', 'heroCtaLink']) if (typeof db.settings[k] === 'string') db.settings[k] = db.settings[k].replace(/^#\/?/, '/');
   if (JSON.stringify(db.settings.trustStrip) === '["Pago contra reembolso","Paga con Bizum","Canapés de madera","Exposición física","Atención por WhatsApp"]') db.settings.trustStrip = seed.settings.trustStrip;
   for (const p of db.products) {
     const sp = seed.products.find((x) => x.id === p.id) || {};
