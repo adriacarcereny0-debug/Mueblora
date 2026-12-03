@@ -41,3 +41,23 @@ El proyecto ya está preparado (`vercel.json` + `api/index.js`). En Vercel defin
 - `DATABASE_URL`: obligatoria para que los datos no se pierdan (en Vercel no hay disco persistente).
 - `ADMIN_PASSWORD`: contraseña del panel.
 - `SESSION_SECRET`: cualquier texto largo y aleatorio.
+
+## Avisos de pedidos por email y SMS
+
+Cuando un cliente hace un pedido, o cambias su estado en el panel, se le avisa al email y al
+teléfono que puso al comprar. También puedes recibir tú un aviso de cada pedido nuevo.
+Se activa en **/admin → Ajustes → Avisos de pedidos** y se configura con estas variables en Vercel
+(Project → Settings → Environment Variables; después, volver a desplegar):
+
+| Variable | Ejemplo con Gmail | Para qué |
+|---|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` | Servidor de correo |
+| `SMTP_PORT` | `465` | Puerto (465 o 587) |
+| `SMTP_USER` | `tucuenta@gmail.com` | Cuenta que envía |
+| `SMTP_PASS` | contraseña de aplicación | En Gmail: Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones |
+| `MAIL_FROM` | `"Moblervia" <tucuenta@gmail.com>` | Opcional |
+| `TWILIO_ACCOUNT_SID` | `AC…` | SMS con Twilio (twilio.com) |
+| `TWILIO_AUTH_TOKEN` | `…` | |
+| `TWILIO_FROM` | `Moblervia` o `+34…` | Remitente del SMS |
+
+Si un aviso falla, el pedido se guarda igual y el error aparece en el detalle del pedido.

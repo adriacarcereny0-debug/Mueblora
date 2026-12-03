@@ -138,7 +138,7 @@ function orderModal(id) {
         </dl></div>
         <div><h3>Pedido</h3><dl class="kv">
           <dt>Fecha</dt><dd>${fdate(o.createdAt)}</dd>
-          <dt>Pago</dt><dd>${PAY[o.payment] || o.payment}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
+          <dt>Pago</dt><dd>${PAY[o.payment] || o.payment}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.bizumPhone || D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
           <dt>Envío</dt><dd>${esc(o.shippingMethod || '—')}${o.eta ? ` · ${esc(o.eta)}` : ''}</dd>
           ${o.assembly ? '<dt>Montaje</dt><dd>Sí</dd>' : ''}
           <dt>Notas</dt><dd>${esc(o.notes) || '—'}</dd>
@@ -153,10 +153,17 @@ function orderModal(id) {
         <label>Estado<select id="mStatus">${STATUSES.map((s) => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
         <label class="full">Notas internas<textarea id="mNotes" rows="3">${esc(o.adminNotes)}</textarea></label>
       </div>
+      <p class="muted small" style="margin:0">Al guardar un cambio de estado se avisa al cliente por email/SMS (según tus ajustes).</p>
+      <div><h3>Avisos enviados</h3>${(o.notifications || []).length ? `<ul class="nlog">${o.notifications.slice().reverse().map((n) => `<li><span class="tag ${n.ok ? 'on' : 'nuevo'}">${n.ok ? 'Enviado' : 'Error'}</span> ${esc(n.channel)} · ${esc(n.event)} · ${esc(n.to)} <small class="muted">${fdate(n.at)}</small>${n.error ? `<br><small class="muted">${esc(n.error)}</small>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">Todavía no se ha enviado ningún aviso de este pedido.</p>'}
+        <button type="button" class="btn sm" id="mResend">Reenviar aviso del estado actual</button></div>
     </div>
     <div class="modal-foot"><button class="btn danger" id="mDel">Eliminar</button><span style="flex:1"></span><button class="btn" data-dismiss>Cerrar</button><button class="btn primary" id="mSave">Guardar</button></div>`);
   $('#mSave').onclick = async () => {
     try { await api('/api/admin/orders/' + o.id, { method: 'PUT', body: JSON.stringify({ status: $('#mStatus').value, adminNotes: $('#mNotes').value }) }); await reload(); closeModal(); route(); toast('Pedido actualizado'); }
+    catch (ex) { toast(ex.message, true); }
+  };
+  $('#mResend').onclick = async () => {
+    try { await api('/api/admin/orders/' + o.id + '/notify', { method: 'POST', body: JSON.stringify({}) }); await reload(); orderModal(o.id); toast('Aviso enviado'); }
     catch (ex) { toast(ex.message, true); }
   };
   $('#mDel').onclick = async () => {
@@ -433,6 +440,27 @@ function settings(el) {
       ${inp('address', 'Dirección')}${inp('mapsUrl', 'Enlace de Google Maps')}
     </div></div>
 
+    <div class="card" id="notifyCard"><h2>Avisos de pedidos</h2>
+      <p class="muted">Cuando un cliente hace un pedido o cambias su estado, le avisamos por email y SMS al correo y teléfono que puso al comprar.</p>
+      <div class="notify-status">
+        <span class="tag ${D._notify?.email ? 'on' : 'off'}">Email ${D._notify?.email ? 'conectado' : 'sin configurar'}</span>
+        <span class="tag ${D._notify?.sms ? 'on' : 'off'}">SMS ${D._notify?.sms ? 'conectado' : 'sin configurar'}</span>
+      </div>
+      ${!D._notify?.email || !D._notify?.sms ? '<p class="muted small">Para activarlos hay que añadir los datos del servicio de correo (SMTP) y de SMS (Twilio) en Vercel. Mira las instrucciones en el README del proyecto.</p>' : ''}
+      <div class="grid2" style="margin-top:12px">
+        <label class="check"><input type="checkbox" name="notifyEmail" ${s.notifyEmail !== false ? 'checked' : ''}> Enviar avisos por email al cliente</label>
+        <label class="check"><input type="checkbox" name="notifySms" ${s.notifySms !== false ? 'checked' : ''}> Enviar avisos por SMS al cliente</label>
+        <div class="full"><strong style="font-size:13px">Avisar cuando el pedido pase a:</strong><div class="chips" style="margin-top:6px">${STATUSES.map((x) => `<label class="check" style="margin-right:12px"><input type="checkbox" name="ns" value="${x}" ${(s.notifyStatuses || []).includes(x) ? 'checked' : ''}> ${x === 'nuevo' ? 'nuevo (confirmación de compra)' : x}</label>`).join('')}</div></div>
+        ${inp('ownerNotifyEmail', 'Tu email para recibir los pedidos nuevos', 'type="email" placeholder="tu@email.com"')}
+        ${inp('ownerNotifySms', 'Tu móvil para recibir SMS de pedidos nuevos', 'type="tel" placeholder="600 000 000"')}
+        ${inp('bizumPhone', 'Número de Bizum (se envía al cliente que paga por Bizum)', 'type="tel" placeholder="600 000 000"')}
+      </div>
+      <div class="grid2" style="margin-top:12px;align-items:end">
+        <label>Enviar prueba a (email o móvil)<input id="ntTo" placeholder="tu@email.com o 600000000"></label>
+        <div style="display:flex;gap:8px"><button type="button" class="btn" id="ntEmail">Probar email</button><button type="button" class="btn" id="ntSms">Probar SMS</button></div>
+      </div>
+    </div>
+
     <div class="card"><h2>Envíos</h2><div class="grid3">
       <label>Envío estándar (€)<input name="standardShippingCost" type="number" step="0.01" min="0" value="${s.standardShippingCost ?? 0}"></label>
       <label>Envío gratis desde (€, 0 = nunca)<input name="freeShippingFrom" type="number" step="0.01" min="0" value="${s.freeShippingFrom ?? 0}"></label>
@@ -475,6 +503,14 @@ function settings(el) {
   dp(); df();
   $('#addProm').onclick = () => { st.promises.push({ title: '', text: '' }); dp(); };
   $('#addFaq').onclick = () => { st.faqs.push({ q: '', a: '' }); df(); };
+  const test = async (channel) => {
+    const to = $('#ntTo').value.trim();
+    if (!to) return toast('Escribe un email o móvil para la prueba', true);
+    try { await api('/api/admin/notify-test', { method: 'POST', body: JSON.stringify({ channel, to }) }); toast(channel === 'sms' ? 'SMS de prueba enviado' : 'Email de prueba enviado'); }
+    catch (ex) { toast(ex.message, true); }
+  };
+  $('#ntEmail').onclick = () => test('email');
+  $('#ntSms').onclick = () => test('sms');
   $('#heroUp').onchange = async (e) => { try { const [u] = await uploadFiles(e.target.files); $("#sf").elements.heroImage.value = u; toast('Imagen subida'); } catch (ex) { toast(ex.message, true); } };
   $('#sf').onsubmit = async (e) => {
     e.preventDefault();
@@ -482,6 +518,10 @@ function settings(el) {
     const lines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
     d.trustStrip = lines(d.trustStrip); d.popularSearches = lines(d.popularSearches);
     d.expressEnabled = e.target.elements.expressEnabled.checked;
+    d.notifyEmail = e.target.elements.notifyEmail.checked;
+    d.notifySms = e.target.elements.notifySms.checked;
+    d.notifyStatuses = $$('[name="ns"]:checked', e.target).map((x) => x.value);
+    d.ns = undefined;
     d.provinces = (s.provinces || []).map((p, i) => ({ name: p.name, eta: $(`[data-prov="${i}"]`).value.trim() }));
     d.social = {}; for (const k of ['instagram', 'tiktok', 'facebook', 'youtube']) { d.social[k] = d['social_' + k] || ''; delete d['social_' + k]; }
     d.promises = st.promises; d.faqs = st.faqs;

@@ -585,8 +585,8 @@ function checkout() {
       <h2>Datos de entrega</h2>
       <div class="form-grid">
         <div class="field full"><label for="f_name">Nombre y apellidos *</label><input id="f_name" name="name" required autocomplete="name"></div>
-        <div class="field"><label for="f_phone">Teléfono *</label><input id="f_phone" name="phone" required type="tel" autocomplete="tel"></div>
-        <div class="field"><label for="f_email">Email</label><input id="f_email" name="email" type="email" autocomplete="email"></div>
+        <div class="field"><label for="f_phone">Teléfono *</label><input id="f_phone" name="phone" required type="tel" inputmode="tel" autocomplete="tel">${S.notify?.sms ? '<small class="muted">Te avisaremos por SMS del estado del pedido.</small>' : ''}</div>
+        <div class="field"><label for="f_email">Email</label><input id="f_email" name="email" type="email" autocomplete="email">${S.notify?.email ? '<small class="muted">Para recibir la confirmación y los avisos del pedido.</small>' : ''}</div>
         <div class="field full"><label for="f_address">Dirección *</label><input id="f_address" name="address" required autocomplete="street-address"></div>
         <div class="field"><label for="f_city">Población</label><input id="f_city" name="city" autocomplete="address-level2"></div>
         <div class="field"><label for="f_zip">Código postal</label><input id="f_zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code"></div>
@@ -677,8 +677,8 @@ function mountCheckout() {
   };
 }
 const success = (id, pay) => `<div class="success"><h1>Pedido recibido</h1>
-  <p>Tu número de pedido es <strong>${esc(id)}</strong>. Te llamaremos en breve para confirmar la entrega.</p>
-  ${pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: te enviaremos por WhatsApp el número al que hacer el pago, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás en efectivo al recibir el pedido.</p>'}
+  <p>Tu número de pedido es <strong>${esc(id)}</strong>. Te llamaremos en breve para confirmar la entrega${S.notify?.email || S.notify?.sms ? ` y te avisaremos por ${[S.notify.email && 'email', S.notify.sms && 'SMS'].filter(Boolean).join(' y ')} de cada cambio` : ''}.</p>
+  ${pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: ${S.settings.bizumPhone ? `envía el importe al <strong>${esc(S.settings.bizumPhone)}</strong>` : 'te enviaremos el número al que hacer el pago'}, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás en efectivo al recibir el pedido.</p>'}
   <div class="hero-actions" style="justify-content:center"><a class="btn" href="#/seguimiento/${esc(id)}">Ver estado del pedido</a><a class="btn wa" target="_blank" rel="noopener" href="${wa('Hola, acabo de hacer el pedido ' + id)}">Avisar por WhatsApp</a></div></div>`;
 
 /* ---------- Seguimiento ---------- */
@@ -753,7 +753,7 @@ function mountSearch() {
 function chrome() {
   const s = S.settings;
   document.title = `${s.storeName} · ${s.tagline || 'Muebles y descanso'}`;
-  $('#logo').textContent = s.storeName;
+  $('#logoText').textContent = s.storeName;
   $('#announcement').innerHTML = s.announcement ? `<a href="${esc(s.announcementLink || '#/')}">${esc(s.announcement)}</a>` : '';
   const items = (s.trustStrip || []).map((t) => `<span>${esc(t)}</span>`).join('');
   const half = items.repeat(4); $('#trustStrip').innerHTML = half + half;
@@ -766,7 +766,7 @@ function chrome() {
   const footPages = S.pages.filter((p) => p.footer);
   $('#footer').innerHTML = `<div class="wrap">
     <div class="footer-grid">
-      <div><a class="logo" href="#/">${esc(s.storeName)}</a><p>${esc(s.footerText || '')}</p><div class="pay-icons"><span>Contra reembolso</span><span>Bizum</span></div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
+      <div><a class="logo" href="#/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons"><span>Contra reembolso</span><span>Bizum</span></div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="#/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="#/seguimiento">Estado de mi pedido</a></li><li><a href="#/" data-faq>Preguntas frecuentes</a></li><li><a href="#/blog">Blog y guías</a></li>${footPages.map((p) => `<li><a href="#/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>

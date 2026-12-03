@@ -168,6 +168,13 @@ const settings = {
   shippingInfo: 'Te llamamos antes de la entrega para acordar día y franja horaria. Entregamos en la habitación que elijas y, si lo contratas, lo dejamos montado y nos llevamos el embalaje.',
   returnsInfo: 'Tienes 14 días naturales desde la entrega para devolver el producto si está sin usar y con su embalaje. Todos los productos tienen 3 años de garantía. Si algo llega dañado, escríbenos por WhatsApp con una foto en las primeras 24 h y lo solucionamos.',
   social: { instagram: '', tiktok: '', facebook: '', youtube: '' },
+  // Avisos de pedidos (email/SMS). Se configuran en Vercel: ver README
+  notifyEmail: true,
+  notifySms: true,
+  notifyStatuses: ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'],
+  ownerNotifyEmail: '',
+  ownerNotifySms: '',
+  bizumPhone: '',
   newsletterTitle: 'Ofertas por email',
   newsletterText: 'Te escribimos cuando bajamos precios o entran últimas unidades. Nada más.'
 };

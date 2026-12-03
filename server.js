@@ -114,7 +114,8 @@ function soldThisMonth() {
   for (const o of db.orders) if (o.status !== 'cancelado' && o.createdAt.startsWith(month)) for (const i of o.items) m[i.productId] = (m[i.productId] || 0) + i.qty;
   return m;
 }
-const publicSettings = () => db.settings;
+const PRIVATE_SETTINGS = ['ownerNotifyEmail', 'ownerNotifySms'];
+const publicSettings = () => Object.fromEntries(Object.entries(db.settings).filter(([k]) => !PRIVATE_SETTINGS.includes(k)));
 
 app.get('/api/store', async (req, res) => {
   const all = approved();
@@ -128,7 +129,8 @@ app.get('/api/store', async (req, res) => {
     sold: soldThisMonth(),
     reviewsSummary: { avg, count: all.length },
     latestReviews: all.filter((r) => r.rating >= 4).slice(0, 6).map(({ name, rating, title, text, productId, createdAt }) => ({ name, rating, title, text, productId, createdAt })),
-    hasCoupons: db.coupons.some((c) => c.active !== false)
+    hasCoupons: db.coupons.some((c) => c.active !== false),
+    notify: (() => { const n = require('./notify').status(); return { email: n.email && db.settings.notifyEmail !== false, sms: n.sms && db.settings.notifySms !== false }; })()
   });
 });
 
@@ -261,8 +263,14 @@ app.post('/api/orders', async (req, res) => {
   }
   db.orders.unshift(order);
   await saveDb();
+  // Avisos por email/SMS al cliente y a la tienda (no bloquean el pedido si fallan)
+  try { if ((await notify.notifyOrder('nuevo', order, db.settings, baseUrl(req))).length) await saveDb(); } catch (e) { console.error(e); }
   res.json({ ok: true, id: order.id, total: order.total });
 });
+
+const notify = require('./notify');
+const ORDER_STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
+const baseUrl = (req) => `${String(req.headers['x-forwarded-proto'] || req.protocol).split(',')[0]}://${req.headers['x-forwarded-host'] || req.headers.host}`;
 
 // ---------- API admin ----------
 const loginFails = {};
@@ -287,8 +295,8 @@ app.post('/api/admin/logout', async (req, res) => {
   res.set('Set-Cookie', 'mb_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   res.json({ ok: true });
 });
-app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ user: req.admin.u, storage: store.kind, persistent: store.persistent }));
-app.get('/api/admin/data', requireAdmin, (req, res) => res.json({ ...db, _storage: { kind: store.kind, persistent: store.persistent } }));
+app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ user: req.admin.u, storage: store.kind, persistent: store.persistent, notify: notify.status() }));
+app.get('/api/admin/data', requireAdmin, (req, res) => res.json({ ...db, _storage: { kind: store.kind, persistent: store.persistent }, _notify: notify.status() }));
 
 // Productos
 function cleanProduct(b, existing = {}) {
@@ -378,14 +386,30 @@ app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 });
 
 // Pedidos
-const ORDER_STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
 app.put('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const o = db.orders.find((x) => x.id === req.params.id);
   if (!o) return res.status(404).json({ error: 'No encontrado' });
+  const prev = o.status;
   if (req.body.status && ORDER_STATUSES.includes(req.body.status)) o.status = req.body.status;
   if (req.body.adminNotes !== undefined) o.adminNotes = str(req.body.adminNotes, 2000);
+  if (o.status !== prev) await notify.notifyOrder(o.status, o, db.settings, baseUrl(req)).catch((e) => console.error(e));
   await saveDb();
   res.json(o);
+});
+// Reenviar el aviso del estado actual (o del que se indique)
+app.post('/api/admin/orders/:id/notify', requireAdmin, async (req, res) => {
+  const o = db.orders.find((x) => x.id === req.params.id);
+  if (!o) return res.status(404).json({ error: 'No encontrado' });
+  const ev = ORDER_STATUSES.includes(req.body?.event) ? req.body.event : o.status;
+  const s = { ...db.settings, notifyStatuses: ORDER_STATUSES };
+  const r = await notify.notifyOrder(ev, o, s, baseUrl(req));
+  if (!r.length) return res.status(400).json({ error: 'No se ha enviado nada: revisa que el email/SMS estén configurados y que el cliente tenga email o teléfono válido.' });
+  await saveDb();
+  res.json(o);
+});
+app.post('/api/admin/notify-test', requireAdmin, async (req, res) => {
+  try { await notify.sendTest(req.body?.channel === 'sms' ? 'sms' : 'email', str(req.body?.to, 120), db.settings); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.delete('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   db.orders = db.orders.filter((x) => x.id !== req.params.id);
@@ -399,11 +423,14 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   const s = { ...db.settings };
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
-    'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText']) {
+    'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
+    'bizumPhone', 'ownerNotifyEmail', 'ownerNotifySms']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold']) if (b[k] !== undefined) s[k] = num(b[k]);
   if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
+  for (const k of ['notifyEmail', 'notifySms']) if (b[k] !== undefined) s[k] = !!b[k];
+  if (Array.isArray(b.notifyStatuses)) s.notifyStatuses = b.notifyStatuses.filter((x) => ORDER_STATUSES.includes(x));
   if (Array.isArray(b.popularSearches)) s.popularSearches = b.popularSearches.map((x) => str(x, 60)).filter(Boolean).slice(0, 10);
   if (Array.isArray(b.provinces)) s.provinces = b.provinces.map((x) => ({ name: str(x.name, 60), eta: str(x.eta, 60) })).filter((x) => x.name);
   if (b.social && typeof b.social === 'object') s.social = Object.fromEntries(['instagram', 'tiktok', 'facebook', 'youtube'].map((k) => [k, str(b.social[k], 300)]));

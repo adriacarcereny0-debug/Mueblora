@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#faf6f2"/>
+  <svg x="5" y="4" width="54" height="56" viewBox="367 320 520 540">
+  <defs>
+    <mask id="cut" maskUnits="userSpaceOnUse" x="367" y="320" width="520" height="540">
+      <rect x="367" y="320" width="520" height="540" fill="#fff"/>
+      <path d="M540 716q88 -20 176 0v20h-176z" fill="#000"/>
+      <path d="M493 655c-26 0-34 16-30 38l12 54c5 22 20 28 40 28h40v-70c0-26-30-50-62-50z" fill="#000" stroke="#000" stroke-width="18"/>
+      <path d="M761 655c26 0 34 16 30 38l-12 54c-5 22-20 28-40 28h-40v-70c0-26 30-50 62-50z" fill="#000" stroke="#000" stroke-width="18"/>
+    </mask>
+  </defs>
+  <g fill="#46331f">
+    <!-- Casa -->
+    <path d="M411 805V532q0-14 12-22l204-143 204 143q12 8 12 22v273" fill="none" stroke="#46331f" stroke-width="30"/>
+    <!-- Lámpara -->
+    <rect x="622" y="370" width="10" height="92"/>
+    <path d="M552 525a75 66 0 0 1 150 0z"/>
+    <ellipse cx="627" cy="539" rx="58" ry="8" fill="#f5c99a"/>
+    <!-- Sillón -->
+    <g mask="url(#cut)">
+      <rect x="508" y="592" width="240" height="140" rx="30"/>
+      <rect x="497" y="733" width="262" height="42" rx="20"/>
+    </g>
+    <path d="M493 655c-26 0-34 16-30 38l12 54c5 22 20 28 40 28h40v-70c0-26-30-50-62-50z"/>
+    <path d="M761 655c26 0 34 16 30 38l-12 54c-5 22-20 28-40 28h-40v-70c0-26 30-50 62-50z"/>
+    <path d="M519 772h18l-16 62h-12z"/>
+    <path d="M717 772h18l10 62h-12z"/>
+  </g>
+</svg>
+</svg>

@@ -602,3 +602,9 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
 .trust-strip:hover .trust-track { animation-play-state: paused; }
 @media (max-width: 640px) { .trust-track span:not(:first-child) { display: inline; } }
 @media (prefers-reduced-motion: reduce) { .trust-track { animation: marquee 60s linear infinite; } }
+.field small { font-size: .8rem; }
+.logo { display: inline-flex; align-items: center; gap: 10px; }
+.logo img { width: 40px; height: 41px; flex: none; }
+.footer .logo img { background: #faf6f2; border-radius: 6px; padding: 3px; width: 36px; height: 36px; }
+@media (max-width: 760px) { .logo { gap: 7px; } .logo img { width: 28px; height: 29px; } }
+.header .logo { color: #46331f; }
