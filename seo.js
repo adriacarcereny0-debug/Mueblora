@@ -209,6 +209,7 @@ function render(db, req) {
     pg.price != null ? `<meta property="product:price:amount" content="${pg.price}"><meta property="product:price:currency" content="EUR">` : '',
     `<meta name="twitter:card" content="${pg.image ? 'summary_large_image' : 'summary'}">`,
     s.googleVerification ? `<meta name="google-site-verification" content="${esc(s.googleVerification)}">` : '',
+    /^\d{6,20}$/.test(s.metaPixelId || '') ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${s.metaPixelId}');fbq('track','PageView')</script>` : '',
     /^G-[A-Z0-9]{4,20}$/.test(s.gaId || '') ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${s.gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${s.gaId}')</script>` : '',
     ...pg.ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`)
   ].filter(Boolean).join('\n  ');
@@ -239,4 +240,4 @@ function robots(db, req) {
   return `User-agent: *\nAllow: /\nAllow: /api/store\nAllow: /api/reviews/\nDisallow: /admin\nDisallow: /api/\nDisallow: /checkout\nDisallow: /ok/\nDisallow: /seguimiento\nDisallow: /buscar/\n\nSitemap: ${base}/sitemap.xml\n`;
 }
 
-module.exports = { render, sitemap, robots, lnk };
+module.exports = { render, sitemap, robots, lnk, baseUrl };

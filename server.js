@@ -114,7 +114,7 @@ function soldThisMonth() {
   for (const o of db.orders) if (o.status !== 'cancelado' && o.createdAt.startsWith(month)) for (const i of o.items) m[i.productId] = (m[i.productId] || 0) + i.qty;
   return m;
 }
-const PRIVATE_SETTINGS = ['ownerNotifyEmail', 'ownerNotifySms'];
+const PRIVATE_SETTINGS = ['ownerNotifyEmail', 'ownerNotifySms', 'metaCapiToken', 'metaTestCode'];
 const publicSettings = () => Object.fromEntries(Object.entries(db.settings).filter(([k]) => !PRIVATE_SETTINGS.includes(k)));
 
 app.get('/api/store', async (req, res) => {
@@ -265,6 +265,8 @@ app.post('/api/orders', async (req, res) => {
   await saveDb();
   // Avisos por email/SMS al cliente y a la tienda (no bloquean el pedido si fallan)
   try { if ((await notify.notifyOrder('nuevo', order, db.settings, baseUrl(req))).length) await saveDb(); } catch (e) { console.error(e); }
+  // Compra a Meta por el servidor (cuenta aunque el navegador bloquee el píxel)
+  try { await require('./meta').purchase(order, db.settings, req, seo.baseUrl(req, db.settings)); } catch (e) { console.error(e); }
   res.json({ ok: true, id: order.id, total: order.total });
 });
 
@@ -434,7 +436,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId']) {
+    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
@@ -615,6 +617,7 @@ const sendSeo = (type, fn) => async (req, res, next) => {
 };
 app.get('/sitemap.xml', sendSeo('application/xml', seo.sitemap));
 app.get('/robots.txt', sendSeo('text/plain', seo.robots));
+app.get('/feed/meta.xml', sendSeo('application/xml', (d, req) => require('./meta').feed(d, seo.baseUrl(req, d.settings))));
 app.use(async (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   if (/^\/(api|admin|uploads|placeholder)(\/|$)/.test(req.path) || /\.[a-z0-9]{2,5}$/i.test(req.path)) return next();

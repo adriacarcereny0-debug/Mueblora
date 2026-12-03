@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{data/seed.js,store.js,server.js,notify.js,seo.js,views/index.html,public/shipping.js}",
+      "includeFiles": "{data/seed.js,store.js,server.js,notify.js,seo.js,meta.js,views/index.html,public/shipping.js}",
       "maxDuration": 15
     }
   },
