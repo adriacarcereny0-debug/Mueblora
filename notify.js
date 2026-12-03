@@ -99,6 +99,7 @@ function compose(event, o, s, base) {
     `Subtotal: ${eur(o.subtotal)}`,
     o.discount ? `Descuento${o.coupon ? ` (${o.coupon})` : ''}: -${eur(o.discount)}` : '',
     `Envío: ${o.shipping ? eur(o.shipping) : 'Gratis'}`,
+    o.paymentFee ? `Recargo contra reembolso: ${eur(o.paymentFee)}` : '',
     `Total: ${eur(o.total)}`
   ].filter(Boolean);
   const showDetail = event === 'nuevo' || event === 'confirmado';

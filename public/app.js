@@ -66,10 +66,11 @@ function openCart() { $('#cartDrawer').classList.add('open'); $('#overlay').clas
 function closeCart() { $('#cartDrawer').classList.remove('open'); $('#overlay').classList.remove('open'); document.body.classList.remove('lock'); }
 function progressBox(total) {
   const s = S.settings, out = [];
-  if (s.freeShippingFrom > 0 && s.standardShippingCost > 0) {
-    out.push(total >= s.freeShippingFrom
+  const free = Shipping.commonFree(s);
+  if (free > 0) {
+    out.push(total >= free
       ? 'Tienes el <strong>envío gratis</strong>.'
-      : `Te faltan <strong>${eur(s.freeShippingFrom - total)}</strong> para el envío gratis.<div class="bar"><i style="width:${Math.min(100, (total / s.freeShippingFrom) * 100)}%"></i></div>`);
+      : `Te faltan <strong>${eur(free - total)}</strong> para el envío gratis.<div class="bar"><i style="width:${Math.min(100, (total / free) * 100)}%"></i></div>`);
   }
   if (s.giftThreshold > 0) {
     out.push(total >= s.giftThreshold
@@ -178,9 +179,10 @@ function newsletterBlock() {
     <form class="nl-form" data-newsletter><input type="email" name="email" required placeholder="Tu email" aria-label="Tu email"><button class="btn light">Apuntarme</button></form>
   </div></div></section>`;
 }
+const hasZones = () => (S.settings.shippingZones || []).length > 0;
 function provinceChecker(id) {
-  const prov = S.settings.provinces || [];
-  if (!prov.length) return '';
+  if (!hasZones()) return '';
+  const prov = Shipping.PROVINCES.map((name) => ({ name }));
   return `<div class="delivery-check">
     <label for="${id}"><strong>Plazo de entrega</strong></label>
     <select id="${id}" data-province><option value="">Elige tu provincia</option>${prov.map((p) => `<option>${esc(p.name)}</option>`).join('')}</select>
@@ -188,12 +190,12 @@ function provinceChecker(id) {
   </div>`;
 }
 function etaText(name) {
-  const p = (S.settings.provinces || []).find((x) => x.name === name);
-  if (!p) return ['', ''];
-  if (p.eta === 'no') return ['no', `De momento no enviamos a ${p.name}. Escríbenos por WhatsApp y lo vemos.`];
-  const zones = String(S.settings.expressZones || '').split(',').map((z) => norm(z.trim()));
-  const exp = S.settings.expressEnabled && zones.includes(norm(name)) ? ' · Exprés 24/48 h disponible' : '';
-  return ['ok', `Entrega en ${p.name}: ${p.eta}${exp}`];
+  const q = Shipping.quote(S.settings, name, 0);
+  if (q.status === 'sin-provincia') return ['', ''];
+  if (q.status === 'no') return ['no', `De momento no enviamos a ${name}. Escríbenos por WhatsApp y lo vemos.`];
+  if (q.status === 'consultar') return ['no', `Para ${name} te damos el precio del envío por WhatsApp antes de hacer el pedido.`];
+  const exp = q.expressCost != null ? ` · Exprés ${S.settings.expressEta || '24/48 h'}: ${q.expressCost ? eur(q.expressCost) : 'gratis'}` : '';
+  return ['ok', `${name}: ${q.eta ? `entrega en ${q.eta} · ` : ''}envío ${Shipping.rateText(q.zone)}${exp}`];
 }
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-province]')) {
@@ -497,16 +499,12 @@ function mountProduct(slug) {
         </div>
         <a class="btn wa block" target="_blank" rel="noopener" href="${wa(`Hola, me interesa: ${p.name}${st.size ? ' ' + st.size : ''}${st.finish ? ' (' + st.finish + ')' : ''}`)}">Consultar por WhatsApp</a>
         ${provinceChecker('pdpProv')}
-        <ul class="perks">
-          <li>Pago contra reembolso en efectivo o por Bizum</li>
-          ${s.freeShippingFrom > 0 ? `<li>Envío gratis en pedidos desde ${eur(s.freeShippingFrom)}</li>` : ''}
-          <li>3 años de garantía</li>
-        </ul>
+        ${(s.productPerks || []).length ? `<ul class="perks">${s.productPerks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         <div class="accordions">
           ${p.description ? `<details open><summary>Descripción</summary><div class="desc prose">${md(p.description)}</div></details>` : ''}
           ${p.specs?.length ? `<details><summary>Características</summary><table class="specs">${p.specs.map((x) => `<tr><th>${esc(x.key)}</th><td>${esc(x.value)}</td></tr>`).join('')}</table></details>` : ''}
-          ${s.shippingInfo ? `<details><summary>Envío y entrega</summary><p class="desc">${esc(s.shippingInfo)}</p></details>` : ''}
-          ${s.returnsInfo ? `<details><summary>Devoluciones y garantía</summary><p class="desc">${esc(s.returnsInfo)}</p></details>` : ''}
+          ${s.shippingInfo ? `<details><summary>Envío y entrega</summary><div class="desc prose">${md(s.shippingInfo)}</div></details>` : ''}
+          ${s.returnsInfo ? `<details><summary>Devoluciones y garantía</summary><div class="desc prose">${md(s.returnsInfo)}</div></details>` : ''}
         </div>
       </div>`;
     $('#stickyBuy').innerHTML = p.stock > 0 ? `<div class="wrap"><span class="sb-name">${esc(p.name)}</span><strong>${eur(unit * st.qty)}</strong><button class="btn" data-sticky>Añadir</button></div>` : '';
@@ -582,7 +580,9 @@ async function mountReviews(p) {
 function checkout() {
   const lines = cartLines();
   if (!lines.length) return `<div class="wrap empty"><h2>Tu carrito está vacío</h2><a class="btn" href="/">Seguir comprando</a></div>`;
-  const prov = S.settings.provinces || [];
+  const s = S.settings;
+  const prov = hasZones() ? Shipping.PROVINCES.map((name) => ({ name, st: Shipping.quote(s, name, 0).status })) : [];
+  const cod = s.payCod !== false, biz = s.payBizum !== false;
   return `<div class="wrap checkout">
     <form id="coForm" class="panel" novalidate>
       <h2>Datos de entrega</h2>
@@ -593,13 +593,13 @@ function checkout() {
         <div class="field full"><label for="f_address">Dirección *</label><input id="f_address" name="address" required autocomplete="street-address"></div>
         <div class="field"><label for="f_city">Población</label><input id="f_city" name="city" autocomplete="address-level2"></div>
         <div class="field"><label for="f_zip">Código postal</label><input id="f_zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code"></div>
-        ${prov.length ? `<div class="field full"><label for="f_prov">Provincia *</label><select id="f_prov" name="province" required><option value="">Elige tu provincia</option>${prov.map((p) => `<option ${p.eta === 'no' ? 'disabled' : ''}>${esc(p.name)}${p.eta === 'no' ? ' (sin envío)' : ''}</option>`).join('')}</select></div>` : ''}
+        ${prov.length ? `<div class="field full"><label for="f_prov">Provincia *</label><select id="f_prov" name="province" required><option value="">Elige tu provincia</option>${prov.map((p) => `<option value="${esc(p.name)}" ${p.st === 'no' ? 'disabled' : ''}>${esc(p.name)}${p.st === 'no' ? ' (sin envío)' : ''}</option>`).join('')}</select></div>` : ''}
       </div>
       <h3>Envío</h3>
       <div id="shipOpts"></div>
       <h3>Forma de pago</h3>
-      <label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Contra reembolso (efectivo)</strong><small>Pagas en efectivo al repartidor cuando llega tu pedido.</small></span></label>
-      <label class="radio-card"><input type="radio" name="payment" value="bizum"><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>
+      ${cod ? `<label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Contra reembolso (efectivo)${s.codFee > 0 ? ` · +${eur(s.codFee)}` : ''}</strong><small>Pagas en efectivo al repartidor cuando llega tu pedido.${s.codFee > 0 ? ` Tiene un recargo de ${eur(s.codFee)}.` : ''}</small></span></label>` : ''}
+      ${biz ? `<label class="radio-card"><input type="radio" name="payment" value="bizum" ${cod ? '' : 'checked'}><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>` : ''}
       <div class="field"><label for="f_notes">Notas para la entrega</label><textarea id="f_notes" name="notes" rows="3" placeholder="Piso, horario preferido…"></textarea></div>
       <label class="check"><input type="checkbox" name="newsletter" value="1"> Quiero recibir ofertas por email</label>
       <div class="error" id="coError" role="alert"></div>
@@ -618,31 +618,37 @@ function mountCheckout() {
   if (!f) return;
   const s = S.settings;
   let method = 'standard';
-  const expressOk = () => {
-    if (!s.expressEnabled) return false;
-    const zones = String(s.expressZones || '').split(',').map((z) => norm(z.trim())).filter(Boolean);
-    return !zones.length || zones.includes(norm(f.elements.province?.value));
-  };
+  let blocked = '';
   const totals = () => {
     const sub = cartTotal();
     const disc = coupon ? coupon.discount : 0;
-    const stdCost = s.freeShippingFrom > 0 && sub >= s.freeShippingFrom ? 0 : (s.standardShippingCost || 0);
-    if (method === 'express' && !expressOk()) method = 'standard';
-    const ship = method === 'express' ? s.expressShippingCost || 0 : stdCost;
-    const pv = (s.provinces || []).find((x) => x.name === f.elements.province?.value);
-    $('#shipOpts').innerHTML = `
-      <label class="radio-card"><input type="radio" name="ship" value="standard" ${method === 'standard' ? 'checked' : ''}><span><strong>${esc(s.standardShippingLabel || 'Envío estándar')} · ${stdCost ? eur(stdCost) : 'Gratis'}</strong><small>${pv && pv.eta !== 'no' ? `Plazo a ${esc(pv.name)}: ${esc(pv.eta)}` : 'Elige tu provincia para ver el plazo.'}</small></span></label>
-      ${s.expressEnabled ? `<label class="radio-card ${expressOk() ? '' : 'disabled'}"><input type="radio" name="ship" value="express" ${method === 'express' ? 'checked' : ''} ${expressOk() ? '' : 'disabled'}><span><strong>${esc(s.expressShippingLabel)} · ${eur(s.expressShippingCost)}</strong><small>${expressOk() ? 'Disponible para tu provincia.' : `Solo en: ${esc(s.expressZones)}`}</small></span></label>` : ''}`;
+    const prov = f.elements.province?.value || '';
+    const zoned = hasZones();
+    const std = zoned ? Shipping.quote(s, prov, sub, 'standard') : { status: 'ok', cost: 0, label: s.standardShippingLabel || 'Envío', eta: '' };
+    const canExp = std.status === 'ok' && std.expressCost != null;
+    if (method === 'express' && !canExp) method = 'standard';
+    const ship = std.status !== 'ok' ? 0 : method === 'express' ? std.expressCost : std.cost;
+    blocked = std.status === 'no' ? `De momento no enviamos a ${prov}.` : std.status === 'consultar' ? `Para enviar a ${prov} escríbenos por WhatsApp y te decimos el precio del envío.` : '';
+    $('#shipOpts').innerHTML = std.status === 'sin-provincia'
+      ? '<p class="muted">Elige tu provincia para ver el precio y el plazo del envío.</p>'
+      : blocked
+        ? `<div class="panel">${esc(blocked)} <a href="${wa(`Hola, quiero hacer un pedido con envío a ${prov}`)}" target="_blank" rel="noopener">Escribir por WhatsApp</a></div>`
+        : `<label class="radio-card"><input type="radio" name="ship" value="standard" ${method === 'standard' ? 'checked' : ''}><span><strong>${esc(std.label)} · ${std.cost ? eur(std.cost) : 'Gratis'}</strong><small>${std.eta ? `Plazo a ${esc(prov)}: ${esc(std.eta)}` : 'Te llamamos para acordar el día de entrega.'}</small></span></label>
+      ${canExp ? `<label class="radio-card"><input type="radio" name="ship" value="express" ${method === 'express' ? 'checked' : ''}><span><strong>${esc(s.expressShippingLabel || 'Entrega exprés')} · ${std.expressCost ? eur(std.expressCost) : 'Gratis'}</strong><small>Entrega en ${esc(s.expressEta || '24/48 h')}.</small></span></label>` : ''}`;
     $$('[name=ship]').forEach((r) => (r.onchange = () => { method = r.value; totals(); }));
-    const total = sub - disc + ship;
+    const fee = f.elements.payment?.value === 'contrareembolso' ? (s.codFee || 0) : 0;
+    const total = sub - disc + ship + fee;
     $('#coTotals').innerHTML = `
       <div class="row" style="margin-top:12px"><span>Subtotal</span><span>${eur(sub)}</span></div>
       ${disc ? `<div class="row ok-text"><span>Descuento (${esc(coupon.code)})</span><span>−${eur(disc)}</span></div>` : ''}
-      <div class="row"><span>Envío</span><span>${ship ? eur(ship) : 'Gratis'}</span></div>
+      <div class="row"><span>Envío</span><span>${std.status === 'ok' ? (ship ? eur(ship) : 'Gratis') : '—'}</span></div>
+      ${fee ? `<div class="row"><span>Recargo contra reembolso</span><span>${eur(fee)}</span></div>` : ''}
       <div class="row total"><span>Total</span><span>${eur(total)}</span></div>`;
     $('#coBtn').textContent = `Confirmar pedido · ${eur(total)}`;
+    $('#coBtn').disabled = !!blocked;
   };
   if (f.elements.province) f.elements.province.onchange = totals;
+  $$('[name=payment]', f).forEach((r) => (r.onchange = totals));
   totals();
   const cf = $('#couponForm');
   if (cf) cf.onsubmit = async (e) => {
@@ -662,6 +668,7 @@ function mountCheckout() {
     const err = $('#coError');
     if (!d.name?.trim() || !d.phone?.trim() || !d.address?.trim()) { err.textContent = 'Rellena nombre, teléfono y dirección.'; return; }
     if (f.elements.province && !d.province) { err.textContent = 'Elige tu provincia.'; return; }
+    if (blocked) { err.textContent = blocked; return; }
     const btn = $('#coBtn'); btn.disabled = true; err.textContent = '';
     try {
       const r = await fetch('/api/orders', {
@@ -768,7 +775,7 @@ function chrome() {
   const footPages = S.pages.filter((p) => p.footer);
   $('#footer').innerHTML = `<div class="wrap">
     <div class="footer-grid">
-      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons"><span>Contra reembolso</span><span>Bizum</span></div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
+      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Contra reembolso</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li><li><a href="/blog">Blog y guías</a></li>${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>

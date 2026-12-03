@@ -9,6 +9,12 @@ const normalize = (db) => {
   for (const k of ['categories', 'products', 'orders', 'reviews', 'coupons', 'subscribers']) db[k] ||= [];
   db.pages ||= seed.pages;
   db.settings ||= {};
+  // Envíos: los ajustes antiguos (precio único + plazo por provincia) pasan a zonas
+  if (!Array.isArray(db.settings.shippingZones)) db.settings.shippingZones = require('./public/shipping.js').zonesFromLegacy(db.settings);
+  if (!Array.isArray(db.settings.productPerks)) {
+    const f = Number(db.settings.freeShippingFrom) || 0;
+    db.settings.productPerks = ['Pago contra reembolso en efectivo o por Bizum', ...(f > 0 ? [`Envío gratis en pedidos desde ${f} €`] : []), '3 años de garantía'];
+  }
   for (const [k, v] of Object.entries(seed.settings)) if (db.settings[k] === undefined) db.settings[k] = v;
   // Textos por defecto antiguos -> nuevos (solo si no se han editado)
   const OLD = {

@@ -148,6 +148,7 @@ function orderModal(id) {
         <tbody>${o.items.map((i) => `<tr><td>${esc(i.name)}${(i.extras || []).length ? `<br><small class="muted">+ ${i.extras.map((e) => `${esc(e.name)} (${eur(e.price)})`).join(', ')}</small>` : ''}</td><td>${esc(i.size) || '—'}</td><td>${esc(i.finish) || '—'}</td><td>${i.qty}</td><td>${eur(i.price * i.qty)}</td></tr>`).join('')}
         ${o.discount ? `<tr><td colspan="4" style="text-align:right">Descuento (${esc(o.coupon)})</td><td>−${eur(o.discount)}</td></tr>` : ''}
         <tr><td colspan="4" style="text-align:right">Envío</td><td>${eur(o.shipping)}</td></tr>
+        ${o.paymentFee ? `<tr><td colspan="4" style="text-align:right">Recargo contra reembolso</td><td>${eur(o.paymentFee)}</td></tr>` : ''}
         <tr><td colspan="4" style="text-align:right"><strong>Total</strong></td><td><strong>${eur(o.total)}</strong></td></tr></tbody></table>
       <div class="grid2">
         <label>Estado<select id="mStatus">${STATUSES.map((s) => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
@@ -427,7 +428,7 @@ function categoryModal(c = {}) {
 /* ---------- Ajustes ---------- */
 function settings(el) {
   const s = D.settings;
-  const st = { promises: structuredClone(s.promises || []), faqs: structuredClone(s.faqs || []) };
+  const st = { promises: structuredClone(s.promises || []), faqs: structuredClone(s.faqs || []), zones: structuredClone(s.shippingZones || []) };
   const inp = (k, label, extra = '') => `<label>${label}<input name="${k}" value="${esc(s[k])}" ${extra}></label>`;
   el.innerHTML = `<form id="sf">
     <div class="card"><h2>General</h2><div class="grid2">
@@ -478,26 +479,35 @@ function settings(el) {
       </div>
     </div>
 
-    <div class="card"><h2>Envíos</h2><div class="grid3">
-      <label>Envío estándar (€)<input name="standardShippingCost" type="number" step="0.01" min="0" value="${s.standardShippingCost ?? 0}"></label>
-      <label>Envío gratis desde (€, 0 = nunca)<input name="freeShippingFrom" type="number" step="0.01" min="0" value="${s.freeShippingFrom ?? 0}"></label>
-      ${inp('standardShippingLabel', 'Nombre del envío estándar')}
-      <label class="check"><input type="checkbox" name="expressEnabled" ${s.expressEnabled ? 'checked' : ''}> Ofrecer entrega exprés</label>
-      <label>Exprés (€)<input name="expressShippingCost" type="number" step="0.01" min="0" value="${s.expressShippingCost ?? 0}"></label>
-      ${inp('expressShippingLabel', 'Nombre del envío exprés')}
-      <label class="full">Provincias con exprés (separadas por coma)<input name="expressZones" value="${esc(s.expressZones)}" placeholder="Valencia, Alicante"></label>
+    <div class="card" id="shipCard"><h2>Envíos</h2>
+      <p class="muted">Agrupa las provincias en zonas. En cada zona eliges si se envía, el precio según el importe del pedido y el plazo. Una provincia que no esté en ninguna zona no recibe envíos.</p>
+      <div class="grid3">
+        ${inp('standardShippingLabel', 'Nombre del envío normal')}
+        ${inp('expressShippingLabel', 'Nombre de la entrega exprés')}
+        ${inp('expressEta', 'Plazo de la entrega exprés', 'placeholder="24/48 h"')}
+      </div>
+      <div id="zones"></div>
+      <p class="zone-warn" id="zoneWarn"></p>
+      <button type="button" class="btn sm" id="addZone">+ Añadir zona</button>
     </div>
-    <h3 style="margin-top:16px">Plazo de entrega por provincia</h3>
-    <p class="muted">Escribe el plazo (ej. «2-4 días laborables») o <strong>no</strong> si no envías a esa provincia.</p>
-    <div class="prov-grid">${(s.provinces || []).map((p, i) => `<label>${esc(p.name)}<input data-prov="${i}" value="${esc(p.eta)}"></label>`).join('')}</div>
-    </div>
+
+    <div class="card"><h2>Formas de pago</h2><div class="grid3">
+      <label class="check"><input type="checkbox" name="payCod" ${s.payCod !== false ? 'checked' : ''}> Aceptar contra reembolso (efectivo)</label>
+      <label class="check"><input type="checkbox" name="payBizum" ${s.payBizum !== false ? 'checked' : ''}> Aceptar Bizum</label>
+      <label>Recargo por contra reembolso (€, 0 = sin recargo)<input name="codFee" type="number" step="0.01" min="0" value="${s.codFee ?? 0}"></label>
+    </div></div>
+
+    <div class="card"><h2>Devoluciones, garantía y textos de la ficha</h2><div class="grid2">
+      <label class="full">Frases bajo el botón de compra (una por línea)<textarea name="productPerks" rows="3">${esc((s.productPerks || []).join('\n'))}</textarea></label>
+      <label class="full">Texto «Envío y entrega» de cada ficha<textarea name="shippingInfo" rows="5">${esc(s.shippingInfo)}</textarea></label>
+      <label class="full">Texto «Devoluciones y garantía» de cada ficha<textarea name="returnsInfo" rows="5">${esc(s.returnsInfo)}</textarea></label>
+      <p class="muted small full">En estos textos puedes usar <code>## Título</code>, <code>- elemento de lista</code> y <code>**negrita**</code>. Las páginas completas de Envíos y de Devoluciones se editan en <a href="#pages" data-view="pages">Páginas y blog</a>.</p>
+    </div></div>
 
     <div class="card"><h2>Promociones y ficha de producto</h2><div class="grid3">
       <label>Regalo a partir de (€, 0 = sin regalo)<input name="giftThreshold" type="number" step="0.01" min="0" value="${s.giftThreshold ?? 0}"></label>
       <label>Valor del regalo (€)<input name="giftAmount" type="number" step="0.01" min="0" value="${s.giftAmount ?? 0}"></label>
       <label>Avisar «quedan pocas» con stock ≤<input name="lowStockThreshold" type="number" min="0" value="${s.lowStockThreshold ?? 0}"></label>
-      <label class="full">Texto «Envío y entrega» de la ficha<textarea name="shippingInfo" rows="3">${esc(s.shippingInfo)}</textarea></label>
-      <label class="full">Texto «Devoluciones y garantía» de la ficha<textarea name="returnsInfo" rows="3">${esc(s.returnsInfo)}</textarea></label>
       <label class="full">Búsquedas populares (una por línea)<textarea name="popularSearches" rows="3">${esc((s.popularSearches || []).join('\n'))}</textarea></label>
     </div></div>
 
@@ -517,7 +527,7 @@ function settings(el) {
   };
   const dp = () => drawList('promises', $('#proms'), 'title', 'text', 'Título', 'Texto');
   const df = () => drawList('faqs', $('#faqs'), 'q', 'a', 'Pregunta', 'Respuesta');
-  dp(); df();
+  dp(); df(); drawZones(st);
   $('#addProm').onclick = () => { st.promises.push({ title: '', text: '' }); dp(); };
   $('#addFaq').onclick = () => { st.faqs.push({ q: '', a: '' }); df(); };
   const test = async (channel) => {
@@ -534,16 +544,67 @@ function settings(el) {
     const d = Object.fromEntries(new FormData(e.target));
     const lines = (v) => String(v || '').split('\n').map((x) => x.trim()).filter(Boolean);
     d.trustStrip = lines(d.trustStrip); d.popularSearches = lines(d.popularSearches);
-    d.expressEnabled = e.target.elements.expressEnabled.checked;
+    d.payCod = e.target.elements.payCod.checked;
+    d.payBizum = e.target.elements.payBizum.checked;
+    d.productPerks = lines(d.productPerks);
+    d.shippingZones = st.zones;
     d.notifyEmail = e.target.elements.notifyEmail.checked;
     d.notifySms = e.target.elements.notifySms.checked;
     d.notifyStatuses = $$('[name="ns"]:checked', e.target).map((x) => x.value);
     d.ns = undefined;
-    d.provinces = (s.provinces || []).map((p, i) => ({ name: p.name, eta: $(`[data-prov="${i}"]`).value.trim() }));
     d.social = {}; for (const k of ['instagram', 'tiktok', 'facebook', 'youtube']) { d.social[k] = d['social_' + k] || ''; delete d['social_' + k]; }
     d.promises = st.promises; d.faqs = st.faqs;
     try { await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(d) }); await reload(); toast('Ajustes guardados'); } catch (ex) { toast(ex.message, true); }
   };
+}
+
+/* ---------- Zonas de envío ---------- */
+function drawZones(st) {
+  const box = $('#zones');
+  if (!box) return;
+  const owner = (prov) => st.zones.findIndex((z) => (z.provinces || []).includes(prov));
+  const MODES = { envio: 'Se envía', consultar: 'Consultar precio por WhatsApp', no: 'No se envía' };
+  box.innerHTML = st.zones.map((z, i) => `<div class="zone" data-z="${i}">
+    <div class="grid3">
+      <label>Nombre de la zona<input data-zf="name" value="${esc(z.name)}"></label>
+      <label>Envíos a esta zona<select data-zf="mode">${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${z.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${z.mode === 'envio' ? `<label>Plazo de entrega<input data-zf="eta" value="${esc(z.eta)}" placeholder="2-4 días laborables"></label>` : '<span></span>'}
+    </div>
+    ${z.mode === 'envio' ? `<div class="rates"><strong class="small">Precio del envío según el importe del pedido</strong>
+      ${(z.rates || []).map((r, k) => `<div class="rate-row"><span>Pedidos desde</span><input type="number" min="0" step="0.01" data-rf="from" data-r="${k}" value="${r.from}"><span>€ → envío</span><input type="number" min="0" step="0.01" data-rf="cost" data-r="${k}" value="${r.cost}"><span>€</span><button type="button" class="btn sm danger" data-rdel="${k}" aria-label="Quitar tramo">✕</button></div>`).join('')}
+      <button type="button" class="btn sm" data-radd>+ Añadir tramo</button>
+      <p class="muted small" data-sum>Resumen: ${esc(Shipping.rateText(z))}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}</p>
+      <label class="exp">Entrega exprés en esta zona (€, vacío = no se ofrece)<input type="number" min="0" step="0.01" data-zf="expressCost" value="${z.expressCost ?? ''}"></label>
+    </div>` : z.mode === 'consultar' ? '<p class="muted small">El cliente ve un aviso para pedir precio por WhatsApp y no puede terminar el pedido en la web.</p>' : '<p class="muted small">El cliente no puede hacer pedidos con envío a estas provincias.</p>'}
+    <details><summary>Provincias de esta zona (${(z.provinces || []).length})</summary>
+      <div class="prov-grid">${Shipping.PROVINCES.map((p) => { const o = owner(p); return `<label class="check"><input type="checkbox" data-prov="${esc(p)}" ${o === i ? 'checked' : ''}> ${esc(p)}${o >= 0 && o !== i ? ` <small class="muted">(${esc(st.zones[o].name)})</small>` : ''}</label>`; }).join('')}</div>
+    </details>
+    <button type="button" class="btn sm danger" data-zdel>Eliminar zona</button>
+  </div>`).join('');
+  const free = Shipping.PROVINCES.filter((p) => owner(p) < 0);
+  $('#zoneWarn').innerHTML = free.length ? `<strong>Sin zona (no se envía):</strong> ${free.map(esc).join(', ')}` : '';
+  $$('.zone', box).forEach((el) => {
+    const z = st.zones[+el.dataset.z];
+    const sum = () => { const p = $('[data-sum]', el); if (p) p.textContent = `Resumen: ${Shipping.rateText(z)}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}`; };
+    $$('[data-zf]', el).forEach((inp) => (inp.oninput = inp.onchange = () => {
+      const k = inp.dataset.zf;
+      z[k] = k === 'expressCost' ? (inp.value === '' ? null : +inp.value) : inp.value;
+      if (k === 'mode' && inp.type !== 'text') { if (z.mode === 'envio' && !(z.rates || []).length) z.rates = [{ from: 0, cost: 0 }]; drawZones(st); } else sum();
+    }));
+    $$('[data-rf]', el).forEach((inp) => (inp.oninput = () => { z.rates[+inp.dataset.r][inp.dataset.rf] = +inp.value || 0; sum(); }));
+    $$('[data-rdel]', el).forEach((b) => (b.onclick = () => { z.rates.splice(+b.dataset.rdel, 1); drawZones(st); }));
+    const ra = $('[data-radd]', el);
+    if (ra) ra.onclick = () => { const last = (z.rates || []).slice(-1)[0]; (z.rates ||= []).push({ from: last ? last.from + 100 : 0, cost: 0 }); drawZones(st); };
+    $$('[data-prov]', el).forEach((cb) => (cb.onchange = () => {
+      const p = cb.dataset.prov;
+      st.zones.forEach((x) => (x.provinces = (x.provinces || []).filter((y) => y !== p)));
+      if (cb.checked) z.provinces.push(p);
+      drawZones(st);
+      $(`.zone[data-z="${el.dataset.z}"] details`).open = true;
+    }));
+    $('[data-zdel]', el).onclick = () => { if (confirm(`¿Eliminar la zona «${z.name}»? Sus provincias se quedarán sin envío.`)) { st.zones.splice(+el.dataset.z, 1); drawZones(st); } };
+  });
+  $('#addZone').onclick = () => { st.zones.push({ id: 'z' + Date.now().toString(36), name: 'Nueva zona', mode: 'envio', eta: '', rates: [{ from: 0, cost: 0 }], expressCost: null, provinces: [] }); drawZones(st); $('.zone:last-of-type details').open = true; };
 }
 
 /* ---------- Opiniones ---------- */

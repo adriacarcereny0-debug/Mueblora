@@ -197,15 +197,8 @@ app.get('/api/orders/track', async (req, res) => {
     items: o.items.map((i) => ({ name: i.name, size: i.size, finish: i.finish, qty: i.qty })) });
 });
 
-function shippingFor(method, subtotal, province) {
-  const s = db.settings;
-  if (method === 'express' && s.expressEnabled) {
-    const zones = String(s.expressZones || '').split(',').map((z) => z.trim().toLowerCase()).filter(Boolean);
-    if (!zones.length || zones.includes(String(province || '').toLowerCase())) return { method: 'express', label: s.expressShippingLabel, cost: num(s.expressShippingCost) };
-  }
-  const free = num(s.freeShippingFrom) > 0 && subtotal >= num(s.freeShippingFrom);
-  return { method: 'standard', label: s.standardShippingLabel || 'Envío estándar', cost: free ? 0 : num(s.standardShippingCost) };
-}
+const Shipping = require('./public/shipping.js');
+const payEnabled = (s, m) => (m === 'bizum' ? s.payBizum !== false : s.payCod !== false);
 
 app.post('/api/orders', async (req, res) => {
   const b = req.body || {};
@@ -213,9 +206,15 @@ app.post('/api/orders', async (req, res) => {
   if (!str(c.name) || !str(c.phone) || !str(c.address)) return res.status(400).json({ error: 'Faltan datos de contacto o dirección' });
   if (!Array.isArray(b.items) || !b.items.length) return res.status(400).json({ error: 'El carrito está vacío' });
   const province = str(c.province, 60);
-  const prov = (db.settings.provinces || []).find((p) => p.name === province);
-  if (db.settings.provinces?.length && !prov) return res.status(400).json({ error: 'Elige tu provincia' });
-  if (prov?.eta === 'no') return res.status(400).json({ error: `De momento no enviamos a ${province}` });
+  const hasZones = (db.settings.shippingZones || []).length > 0;
+  if (hasZones) {
+    const q = Shipping.quote(db.settings, province, 0);
+    if (q.status === 'sin-provincia') return res.status(400).json({ error: 'Elige tu provincia' });
+    if (q.status === 'no') return res.status(400).json({ error: `De momento no enviamos a ${province}` });
+    if (q.status === 'consultar') return res.status(400).json({ error: `Para enviar a ${province} escríbenos por WhatsApp y te decimos el precio del envío` });
+  }
+  const payment = ['contrareembolso', 'bizum'].includes(b.payment) ? b.payment : (db.settings.payCod !== false ? 'contrareembolso' : 'bizum');
+  if (!payEnabled(db.settings, payment)) return res.status(400).json({ error: 'Esa forma de pago no está disponible' });
 
   const items = [];
   for (const it of b.items.slice(0, 50)) {
@@ -240,8 +239,9 @@ app.post('/api/orders', async (req, res) => {
     if (r.error) return res.status(400).json({ error: r.error });
     discount = r.discount; couponCode = r.coupon.code; r.coupon.uses = (r.coupon.uses || 0) + 1;
   }
-  const ship = shippingFor(b.shippingMethod, subtotal, province);
-  const payment = ['contrareembolso', 'bizum'].includes(b.payment) ? b.payment : 'contrareembolso';
+  const q = hasZones ? Shipping.quote(db.settings, province, subtotal, b.shippingMethod) : { method: 'standard', cost: 0, label: db.settings.standardShippingLabel || 'Envío', eta: '' };
+  const ship = { method: q.method, cost: q.cost, label: q.label };
+  const paymentFee = payment === 'contrareembolso' ? num(db.settings.codFee) : 0;
   const maxN = db.orders.reduce((m, o) => Math.max(m, parseInt(String(o.id).replace(/\D/g, ''), 10) || 0), 1000);
   const order = {
     id: 'MB' + (maxN + 1),
@@ -252,9 +252,9 @@ app.post('/api/orders', async (req, res) => {
       address: str(c.address, 300), city: str(c.city, 120), zip: str(c.zip, 10), province
     },
     items, subtotal, discount, coupon: couponCode,
-    shippingMethod: ship.label, shipping: ship.cost,
-    total: Math.round((subtotal - discount + ship.cost) * 100) / 100,
-    eta: prov && ship.method !== 'express' ? prov.eta : ship.method === 'express' ? '24/48 h' : '',
+    shippingMethod: ship.label, shipping: ship.cost, paymentFee,
+    total: Math.round((subtotal - discount + ship.cost + paymentFee) * 100) / 100,
+    eta: q.eta || '',
     payment, notes: str(b.notes, 1000), adminNotes: ''
   };
   for (const i of items) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = Math.max(0, (p.stock || 0) - i.qty); }
@@ -430,12 +430,27 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
+    'bizumPhone', 'expressEta', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
-  for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold']) if (b[k] !== undefined) s[k] = num(b[k]);
+  for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
   if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
-  for (const k of ['notifyEmail', 'notifySms']) if (b[k] !== undefined) s[k] = !!b[k];
+  for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum']) if (b[k] !== undefined) s[k] = !!b[k];
+  if (s.payCod === false && s.payBizum === false) return res.status(400).json({ error: 'Deja al menos una forma de pago activada' });
+  if (Array.isArray(b.productPerks)) s.productPerks = b.productPerks.map((x) => str(x, 140)).filter(Boolean).slice(0, 8);
+  if (Array.isArray(b.shippingZones)) {
+    const taken = new Set();
+    s.shippingZones = b.shippingZones.slice(0, 30).map((z, i) => ({
+      id: str(z.id, 20) || 'z' + (i + 1),
+      name: str(z.name, 80) || 'Zona ' + (i + 1),
+      mode: ['envio', 'consultar', 'no'].includes(z.mode) ? z.mode : 'envio',
+      eta: str(z.eta, 60),
+      rates: (Array.isArray(z.rates) ? z.rates : []).slice(0, 10).map((r) => ({ from: num(r.from), cost: num(r.cost) })),
+      expressCost: z.expressCost === '' || z.expressCost == null ? null : num(z.expressCost),
+      // cada provincia solo puede estar en una zona
+      provinces: (Array.isArray(z.provinces) ? z.provinces : []).filter((p) => Shipping.PROVINCES.includes(p) && !taken.has(p) && taken.add(p))
+    }));
+  }
   if (Array.isArray(b.notifyStatuses)) s.notifyStatuses = b.notifyStatuses.filter((x) => ORDER_STATUSES.includes(x));
   if (Array.isArray(b.popularSearches)) s.popularSearches = b.popularSearches.map((x) => str(x, 60)).filter(Boolean).slice(0, 10);
   if (Array.isArray(b.provinces)) s.provinces = b.provinces.map((x) => ({ name: str(x.name, 60), eta: str(x.eta, 60) })).filter((x) => x.name);

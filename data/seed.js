@@ -240,4 +240,14 @@ const pages = [
     content: 'Un canapé se entrega montado, así que tiene que pasar por tu casa.\n\n## Qué medir\n- Ancho de puertas y pasillos.\n- Giro de la escalera.\n- Fondo del ascensor.\n\nSi la escalera es estrecha, elige la opción de **tapa partida**: el canapé llega en dos piezas.' }
 ];
 
+// Envíos por zonas, pagos y frases de la ficha (todo editable en Ajustes → Envíos, pagos y devoluciones)
+settings.shippingZones = require('../public/shipping.js').zonesFromLegacy(settings);
+Object.assign(settings, {
+  expressEta: '24/48 h',
+  payCod: true,
+  payBizum: true,
+  codFee: 0,
+  productPerks: ['Pago contra reembolso en efectivo o por Bizum', 'Envío gratis en pedidos desde 99 €', '3 años de garantía']
+});
+
 module.exports = { categories, products, settings, orders: [], pages, reviews: [], coupons: [], subscribers: [] };
