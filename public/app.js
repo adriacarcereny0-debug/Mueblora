@@ -13,7 +13,9 @@ const thumb = (p) => p.images?.[0] || NOIMG_MINI;
 const catById = (id) => S.categories.find((c) => c.id === id);
 const discount = (p) => (p.comparePrice && p.comparePrice > p.price ? Math.round((1 - p.price / p.comparePrice) * 100) : 0);
 const wa = (msg = '') => `https://wa.me/${(S.settings.whatsapp || '').replace(/\D/g, '')}${msg ? '?text=' + encodeURIComponent(msg) : ''}`;
-const inCat = (id) => S.products.filter((p) => p.categoryId === id);
+// Ofertas: lo que esté en esa categoría y todo lo que tenga precio rebajado
+const inCat = (id) => S.products.filter((p) => p.categoryId === id || (id === 'ofertas' && p.comparePrice > p.price));
+const plain = (t) => String(t || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/^- /gm, '').replace(/\s+/g, ' ').trim();
 const lowStock = (p) => p.stock > 0 && p.stock <= (S.settings.lowStockThreshold || 0);
 const stars = (v) => { const n = Math.round(v); return `<span class="stars" aria-label="${v} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`; };
 const fdate = (d) => new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -223,7 +225,7 @@ function home() {
     const pic = c.image || ps.find((p) => p.images?.length)?.images[0] || NOIMG_MINI;
     return `<a class="cat-tile" href="/c/${esc(c.slug)}"><span class="cat-img"><img src="${esc(pic)}" alt="" loading="lazy">${maxD ? `<span class="badge">Hasta -${maxD}%</span>` : ''}</span><div><h3>${esc(c.name)}</h3><small>${ps.length} modelo${ps.length !== 1 ? 's' : ''}${ps.length ? ` · desde ${eur(min)}` : ''}</small></div></a>`;
   }).join('');
-  const best = S.products.filter((p) => p.bestseller);
+  const best = S.products.filter((p) => p.bestseller || p.featured);
   const packs = inCat('packs');
   const blog = S.pages.filter((p) => p.kind === 'blog').slice(0, 3);
   return `
@@ -247,7 +249,7 @@ function home() {
     <div class="cat-grid">${cats}</div>
   </div></section>
 
-  ${productRow('Lo más vendido', '', best, '/c/packs')}
+  ${productRow('Destacados', '', best, '/c/ofertas')}
 
   ${packs.length ? `<section class="block alt"><div class="wrap">
     <div class="section-head"><div><h2>Configura tu pack</h2><p>Elige pack, medida y acabado.</p></div></div>
@@ -348,7 +350,7 @@ function mountQuiz() {
     const find = (re) => ms.find((m) => re.test(m.name));
     let pick = ans[2] === 'Sí' ? find(/gel/i) : ans[1] === 'Firme' || ans[0] === 'Boca abajo' ? find(/ortop/i) : ans[1] === 'Suave' ? find(/hotel|muelle/i) : find(/visco/i);
     pick = pick || ms[0];
-    el.innerHTML = pick ? `<div class="quiz-step">Tu recomendación</div><h3>${esc(pick.name)}</h3><p class="muted">${esc(pick.description)}</p><div class="hero-actions" style="justify-content:center"><a class="btn" href="/p/${esc(pick.slug)}">Ver colchón · desde ${eur(pick.price)}</a><button class="btn outline" id="quizReset">Repetir</button></div>` : '<p>No hay colchones disponibles.</p>';
+    el.innerHTML = pick ? `<div class="quiz-step">Tu recomendación</div><h3>${esc(pick.name)}</h3><p class="muted">${esc(plain(pick.description).slice(0, 220))}</p><div class="hero-actions" style="justify-content:center"><a class="btn" href="/p/${esc(pick.slug)}">Ver colchón · desde ${eur(pick.price)}</a><button class="btn outline" id="quizReset">Repetir</button></div>` : '<p>No hay colchones disponibles.</p>';
     const r = $('#quizReset', el); if (r) r.onclick = () => { ans.length = 0; draw(); };
   };
   draw();
@@ -501,7 +503,7 @@ function mountProduct(slug) {
           <li>3 años de garantía</li>
         </ul>
         <div class="accordions">
-          ${p.description ? `<details open><summary>Descripción</summary><p class="desc">${esc(p.description)}</p></details>` : ''}
+          ${p.description ? `<details open><summary>Descripción</summary><div class="desc prose">${md(p.description)}</div></details>` : ''}
           ${p.specs?.length ? `<details><summary>Características</summary><table class="specs">${p.specs.map((x) => `<tr><th>${esc(x.key)}</th><td>${esc(x.value)}</td></tr>`).join('')}</table></details>` : ''}
           ${s.shippingInfo ? `<details><summary>Envío y entrega</summary><p class="desc">${esc(s.shippingInfo)}</p></details>` : ''}
           ${s.returnsInfo ? `<details><summary>Devoluciones y garantía</summary><p class="desc">${esc(s.returnsInfo)}</p></details>` : ''}

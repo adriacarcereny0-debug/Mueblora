@@ -610,3 +610,10 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
 .header .logo { color: #46331f; }
 .seo-links { padding-left: 18px; line-height: 1.9; }
 .footer .seo-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+/* Descripción de producto con párrafos y listas */
+.desc.prose { white-space: normal; }
+.desc.prose p { margin: 0 0 10px; }
+.desc.prose h3 { font-size: 15px; margin: 14px 0 6px; }
+.desc.prose ul { margin: 0 0 10px; padding-left: 18px; }
+.desc.prose li { margin: 3px 0; }

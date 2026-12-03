@@ -38,7 +38,7 @@ const visible = (db) => ({
   prods: db.products.filter((p) => p.active !== false),
   pages: db.pages.filter((p) => p.active !== false)
 });
-const inCat = (db, id) => db.products.filter((p) => p.active !== false && p.categoryId === id);
+const inCat = (db, id) => db.products.filter((p) => p.active !== false && (p.categoryId === id || (id === 'ofertas' && p.comparePrice > p.price)));
 const discount = (p) => (p.comparePrice > p.price ? Math.round((1 - p.price / p.comparePrice) * 100) : 0);
 const maxPrice = (p) => (p.sizes?.length ? Math.max(...p.sizes.map((s) => s.price)) : p.price);
 const absImg = (base, u) => (!u ? '' : /^https?:/.test(u) ? u : base + u);
@@ -124,7 +124,7 @@ function pageFor(db, pathname, base) {
       : { '@type': 'Offer', priceCurrency: 'EUR', price: p.price, availability: avail, itemCondition: 'https://schema.org/NewCondition', url: base + '/p/' + p.slug, seller: { '@id': base + '/#tienda' } };
     return {
       title: p.seoTitle || (`${p.name} | ${shop}`.length <= 48 ? `${p.name} desde ${eur(p.price)} | ${shop}` : `${p.name} | ${shop}`),
-      desc: p.seoDescription || clip(`${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}${d ? ` (-${d}%)` : ''}. ${p.description} ${payNote}.`),
+      desc: p.seoDescription || clip(`${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}${d ? ` (-${d}%)` : ''}. ${plain(p.description)} ${payNote}.`),
       canonical: '/p/' + p.slug, type: 'product', image: p.images?.[0], price: p.price,
       ld: [crumbsLd(base, items), {
         '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: plain(p.description) || p.name, sku: p.id,
@@ -141,7 +141,7 @@ function pageFor(db, pathname, base) {
         <p class="stock">${p.stock > 0 ? 'En stock' : 'Agotado temporalmente'}</p>
         ${p.sizes?.length ? `<h2>Medidas</h2><ul>${p.sizes.map((x) => `<li>${esc(x.label)}: ${eur(x.price)}</li>`).join('')}</ul>` : ''}
         ${p.finishes?.length ? `<h2>Acabados</h2><p>${esc(p.finishes.join(', '))}</p>` : ''}
-        <h2>Descripción</h2><p>${esc(p.description)}</p>
+        <h2>Descripción</h2>${md(p.description)}
         ${p.specs?.length ? `<h2>Características</h2><table class="specs">${p.specs.map((x) => `<tr><th>${esc(x.key)}</th><td>${esc(x.value)}</td></tr>`).join('')}</table>` : ''}
         ${c ? `<p><a href="/c/${esc(c.slug)}">Ver más ${esc(c.name.toLowerCase())}</a></p>` : ''}</div></div></div>`
     };
