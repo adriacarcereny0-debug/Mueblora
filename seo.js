@@ -236,7 +236,7 @@ function sitemap(db, req) {
 
 function robots(db, req) {
   const base = baseUrl(req, db.settings);
-  return `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /checkout\nDisallow: /ok/\nDisallow: /seguimiento\nDisallow: /buscar/\n\nSitemap: ${base}/sitemap.xml\n`;
+  return `User-agent: *\nAllow: /\nAllow: /api/store\nAllow: /api/reviews/\nDisallow: /admin\nDisallow: /api/\nDisallow: /checkout\nDisallow: /ok/\nDisallow: /seguimiento\nDisallow: /buscar/\n\nSitemap: ${base}/sitemap.xml\n`;
 }
 
 module.exports = { render, sitemap, robots, lnk };

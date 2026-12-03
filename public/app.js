@@ -886,4 +886,7 @@ fetch('/api/store').then((r) => r.json()).then((d) => {
   mountSearch();
   renderCart();
   route();
-}).catch(() => { $('#main').innerHTML = '<div class="wrap empty">No se pudo cargar la tienda. Inténtalo de nuevo.</div>'; });
+}).catch(() => {
+  // Si no se pueden cargar los datos se deja la página que ya mandó el servidor (la que lee Google)
+  if (!$('#main').textContent.trim()) $('#main').innerHTML = '<div class="wrap empty">No se pudo cargar la tienda. Inténtalo de nuevo.</div>';
+});
