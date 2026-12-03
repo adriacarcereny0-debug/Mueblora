@@ -15,6 +15,16 @@ const discount = (p) => (p.comparePrice && p.comparePrice > p.price ? Math.round
 const wa = (msg = '') => `https://wa.me/${(S.settings.whatsapp || '').replace(/\D/g, '')}${msg ? '?text=' + encodeURIComponent(msg) : ''}`;
 // Ofertas: lo que esté en esa categoría y todo lo que tenga precio rebajado
 const inCat = (id) => S.products.filter((p) => p.categoryId === id || (id === 'ofertas' && p.comparePrice > p.price));
+// Productos de una categoría en el orden elegido en el panel
+const sortedCat = (id) => {
+  const c = S.categories.find((x) => x.id === id) || {}, ps = inCat(id).slice();
+  if (c.sort === 'asc') ps.sort((a, b) => a.price - b.price);
+  else if (c.sort === 'desc') ps.sort((a, b) => b.price - a.price);
+  else if (c.sort === 'name') ps.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return ps;
+};
+// Foto que corresponde al acabado/color elegido
+const finishImg = (p, finish) => (p.finishImages || {})[finish] || '';
 const plain = (t) => String(t || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/^- /gm, '').replace(/\s+/g, ' ').trim();
 const lowStock = (p) => p.stock > 0 && p.stock <= (S.settings.lowStockThreshold || 0);
 const stars = (v) => { const n = Math.round(v); return `<span class="stars" aria-label="${v} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`; };
@@ -105,7 +115,7 @@ function renderCart() {
     ${progressBox(total)}
     ${lines.map((l, i) => `
       <div class="line-item">
-        <img src="${esc(thumb(l.p))}" alt="">
+        <img src="${esc(finishImg(l.p, l.finish) || thumb(l.p))}" alt="">
         <div>
           <div class="name">${esc(l.p.name)}</div>
           <div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')}</div>
@@ -194,7 +204,8 @@ function etaText(name) {
   if (q.status === 'sin-provincia') return ['', ''];
   if (q.status === 'no') return ['no', `De momento no enviamos a ${name}. Escríbenos por WhatsApp y lo vemos.`];
   if (q.status === 'consultar') return ['no', `Para ${name} te damos el precio del envío por WhatsApp antes de hacer el pedido.`];
-  const exp = q.expressCost != null ? ` · Exprés ${S.settings.expressEta || '24/48 h'}: ${q.expressCost ? eur(q.expressCost) : 'gratis'}` : '';
+  const exp = (q.expressCost != null ? ` · Exprés ${S.settings.expressEta || '24/48 h'}: ${q.expressCost ? eur(q.expressCost) : 'gratis'}` : '')
+    + (q.assemblyCost != null ? ` · con montaje: ${eur(q.assemblyCost)}` : '');
   return ['ok', `${name}: ${q.eta ? `entrega en ${q.eta} · ` : ''}envío ${Shipping.rateText(q.zone)}${exp}`];
 }
 document.addEventListener('change', (e) => {
@@ -228,7 +239,7 @@ function home() {
     return `<a class="cat-tile" href="/c/${esc(c.slug)}"><span class="cat-img"><img src="${esc(pic)}" alt="" loading="lazy">${maxD ? `<span class="badge">Hasta -${maxD}%</span>` : ''}</span><div><h3>${esc(c.name)}</h3><small>${ps.length} modelo${ps.length !== 1 ? 's' : ''}${ps.length ? ` · desde ${eur(min)}` : ''}</small></div></a>`;
   }).join('');
   const best = S.products.filter((p) => p.bestseller || p.featured);
-  const packs = inCat('packs');
+  const packs = sortedCat('packs');
   const blog = S.pages.filter((p) => p.kind === 'blog').slice(0, 3);
   return `
   <section class="hero ${s.heroImage ? 'has-img' : ''}">
@@ -258,8 +269,8 @@ function home() {
     <div class="config" id="config"></div>
   </div></section>` : ''}
 
-  ${productRow('Canapés abatibles', 'Tablero de madera de 25 mm y apertura con pistones.', inCat('canapes'), '/c/canapes')}
-  ${productRow('Colchones', '', inCat('colchones'), '/c/colchones')}
+  ${productRow('Canapés abatibles', 'Tablero de madera de 25 mm y apertura con pistones.', sortedCat('canapes'), '/c/canapes')}
+  ${productRow('Colchones', '', sortedCat('colchones'), '/c/colchones')}
 
   <section class="block alt"><div class="wrap">
     <div class="section-head" style="justify-content:center;text-align:center"><div><h2>¿No sabes qué colchón elegir?</h2><p>Responde 3 preguntas y te recomendamos uno.</p></div></div>
@@ -309,14 +320,14 @@ const blogCard = (b) => `<a class="blog-card" href="/pagina/${esc(b.slug)}">${b.
 function mountConfigurator() {
   const el = $('#config');
   if (!el) return;
-  const packs = inCat('packs');
+  const packs = sortedCat('packs');
   let st = { id: packs[0].id, size: packs[0].sizes?.[0]?.label, finish: packs[0].finishes?.[0] };
   const draw = () => {
     const p = packs.find((x) => x.id === st.id);
     const s = p.sizes?.find((x) => x.label === st.size) || p.sizes?.[0];
     const price = s ? s.price : p.price;
     el.innerHTML = `
-      <img src="${esc(img(p))}" alt="${esc(p.name)}">
+      <img src="${esc(finishImg(p, st.finish) || img(p))}" alt="${esc(p.name)}">
       <div>
         <div class="field"><label for="cfgPack">Pack</label><select id="cfgPack">${packs.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
         ${p.sizes?.length ? `<div class="field"><span class="label">Medida</span><div class="chips">${p.sizes.map((x) => `<button class="chip ${x.label === s.label ? 'on' : ''}" data-size="${esc(x.label)}">${esc(x.label)}</button>`).join('')}</div></div>` : ''}
@@ -377,7 +388,8 @@ const listingShell = (head, after) => `<div class="wrap">${head}
   ${after}
 </div>`;
 
-function mountListing(products) {
+function mountListing(products, defSort) {
+  if (defSort && $('#sort')) $('#sort').value = defSort;
   const F = { stock: false, min: '', max: '', sizes: new Set(), finishes: new Set(), specs: {} };
   const uniq = (arr) => [...new Set(arr)].sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true }));
   const op = innerWidth > 860 ? 'open' : '';
@@ -466,6 +478,8 @@ function mountProduct(slug) {
   if (!p) return;
   const imgs = p.images?.length ? p.images : [img(p)];
   const st = { img: 0, size: p.sizes?.[0]?.label || '', finish: p.finishes?.[0] || '', qty: 1, extras: new Set() };
+  const showFinish = () => { const i = imgs.indexOf(finishImg(p, st.finish)); if (i >= 0) st.img = i; };
+  showFinish();
   const el = $('#pdp');
   const r = S.ratings[p.id];
   const sold = S.sold?.[p.id] || 0;
@@ -510,7 +524,7 @@ function mountProduct(slug) {
     $('#stickyBuy').innerHTML = p.stock > 0 ? `<div class="wrap"><span class="sb-name">${esc(p.name)}</span><strong>${eur(unit * st.qty)}</strong><button class="btn" data-sticky>Añadir</button></div>` : '';
     $$('[data-img]', el).forEach((b) => (b.onclick = () => { st.img = +b.dataset.img; draw(); }));
     $$('[data-size]', el).forEach((b) => (b.onclick = () => { st.size = b.dataset.size; draw(); }));
-    $$('[data-finish]', el).forEach((b) => (b.onclick = () => { st.finish = b.dataset.finish; draw(); }));
+    $$('[data-finish]', el).forEach((b) => (b.onclick = () => { st.finish = b.dataset.finish; showFinish(); draw(); }));
     $$('[data-extra]', el).forEach((b) => (b.onchange = () => { b.checked ? st.extras.add(b.dataset.extra) : st.extras.delete(b.dataset.extra); draw(); }));
     $$('[data-dq]', el).forEach((b) => (b.onclick = () => { st.qty = Math.max(1, st.qty + +b.dataset.dq); draw(); }));
     const add = () => addToCart(p.id, st.size, st.finish, st.qty, [...st.extras]);
@@ -607,7 +621,7 @@ function checkout() {
     </form>
     <aside class="panel summary">
       <h2>Resumen</h2>
-      ${lines.map((l) => `<div class="line-item" style="grid-template-columns:56px 1fr auto"><img src="${esc(thumb(l.p))}" alt="" style="width:56px;height:56px"><div><div class="name">${esc(l.p.name)}</div><div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')} · x${l.qty}</div>${(l.extras || []).length ? `<div class="meta">+ ${l.extras.map(esc).join(', ')}</div>` : ''}</div><strong>${eur(l.price * l.qty)}</strong></div>`).join('')}
+      ${lines.map((l) => `<div class="line-item" style="grid-template-columns:56px 1fr auto"><img src="${esc(finishImg(l.p, l.finish) || thumb(l.p))}" alt="" style="width:56px;height:56px"><div><div class="name">${esc(l.p.name)}</div><div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')} · x${l.qty}</div>${(l.extras || []).length ? `<div class="meta">+ ${l.extras.map(esc).join(', ')}</div>` : ''}</div><strong>${eur(l.price * l.qty)}</strong></div>`).join('')}
       ${S.hasCoupons ? `<form class="coupon" id="couponForm"><input name="code" placeholder="Código de descuento" aria-label="Código de descuento"><button class="btn outline sm">Aplicar</button></form><div class="error" id="couponMsg"></div>` : ''}
       <div class="cart-foot" id="coTotals"></div>
     </aside>
@@ -626,15 +640,17 @@ function mountCheckout() {
     const zoned = hasZones();
     const std = zoned ? Shipping.quote(s, prov, sub, 'standard') : { status: 'ok', cost: 0, label: s.standardShippingLabel || 'Envío', eta: '' };
     const canExp = std.status === 'ok' && std.expressCost != null;
-    if (method === 'express' && !canExp) method = 'standard';
-    const ship = std.status !== 'ok' ? 0 : method === 'express' ? std.expressCost : std.cost;
+    const canAsm = std.status === 'ok' && std.assemblyCost != null;
+    if ((method === 'express' && !canExp) || (method === 'montaje' && !canAsm)) method = 'standard';
+    const ship = std.status !== 'ok' ? 0 : method === 'express' ? std.expressCost : method === 'montaje' ? std.assemblyCost : std.cost;
     blocked = std.status === 'no' ? `De momento no enviamos a ${prov}.` : std.status === 'consultar' ? `Para enviar a ${prov} escríbenos por WhatsApp y te decimos el precio del envío.` : '';
     $('#shipOpts').innerHTML = std.status === 'sin-provincia'
       ? '<p class="muted">Elige tu provincia para ver el precio y el plazo del envío.</p>'
       : blocked
         ? `<div class="panel">${esc(blocked)} <a href="${wa(`Hola, quiero hacer un pedido con envío a ${prov}`)}" target="_blank" rel="noopener">Escribir por WhatsApp</a></div>`
         : `<label class="radio-card"><input type="radio" name="ship" value="standard" ${method === 'standard' ? 'checked' : ''}><span><strong>${esc(std.label)} · ${std.cost ? eur(std.cost) : 'Gratis'}</strong><small>${std.eta ? `Plazo a ${esc(prov)}: ${esc(std.eta)}` : 'Te llamamos para acordar el día de entrega.'}</small></span></label>
-      ${canExp ? `<label class="radio-card"><input type="radio" name="ship" value="express" ${method === 'express' ? 'checked' : ''}><span><strong>${esc(s.expressShippingLabel || 'Entrega exprés')} · ${std.expressCost ? eur(std.expressCost) : 'Gratis'}</strong><small>Entrega en ${esc(s.expressEta || '24/48 h')}.</small></span></label>` : ''}`;
+      ${canExp ? `<label class="radio-card"><input type="radio" name="ship" value="express" ${method === 'express' ? 'checked' : ''}><span><strong>${esc(s.expressShippingLabel || 'Entrega exprés')} · ${std.expressCost ? eur(std.expressCost) : 'Gratis'}</strong><small>Entrega en ${esc(s.expressEta || '24/48 h')}.</small></span></label>` : ''}
+      ${canAsm ? `<label class="radio-card"><input type="radio" name="ship" value="montaje" ${method === 'montaje' ? 'checked' : ''}><span><strong>${esc(s.assemblyShippingLabel || 'Envío + montaje')} · ${eur(std.assemblyCost)}</strong><small>Te lo entregamos y te lo dejamos montado.${std.eta ? ` Plazo: ${esc(std.eta)}.` : ''}</small></span></label>` : ''}`;
     $$('[name=ship]').forEach((r) => (r.onchange = () => { method = r.value; totals(); }));
     const fee = f.elements.payment?.value === 'contrareembolso' ? (s.codFee || 0) : 0;
     const total = sub - disc + ship + fee;
@@ -795,7 +811,7 @@ function route() {
   window._pdpObs?.disconnect();
   $$('#navInner a').forEach((x) => x.classList.toggle('active', r === 'c' && x.dataset.slug === a));
   if (!r) { main.innerHTML = home(); mountConfigurator(); mountQuiz(); }
-  else if (r === 'c') { main.innerHTML = listing(a); const c = S.categories.find((x) => x.slug === a); if (c) mountListing(inCat(c.id)); }
+  else if (r === 'c') { main.innerHTML = listing(a); const c = S.categories.find((x) => x.slug === a); if (c) mountListing(inCat(c.id), c.sort); }
   else if (r === 'p') { main.innerHTML = product(a); mountProduct(a); }
   else if (r === 'buscar') { main.innerHTML = search(a || ''); mountListing(searchProducts(a || '')); $('#searchInput').value = a || ''; }
   else if (r === 'checkout') { main.innerHTML = checkout(); mountCheckout(); }

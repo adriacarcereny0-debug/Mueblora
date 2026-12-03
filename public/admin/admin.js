@@ -248,7 +248,8 @@ function productModal(p = {}) {
     sizes: (p.sizes || []).map((s) => ({ ...s })),
     extras: (p.extras || []).map((e) => ({ ...e })),
     specs: (p.specs || []).map((e) => ({ ...e })),
-    related: new Set(p.related || [])
+    related: new Set(p.related || []),
+    finishImages: { ...(p.finishImages || {}) }
   };
   openModal(`
     <form id="pf">
@@ -282,6 +283,7 @@ function productModal(p = {}) {
         <fieldset><legend>Acabados / colores</legend>
           <div class="chips" id="fins"></div>
           <div style="display:flex;gap:8px"><input id="finIn" placeholder="Ej. Roble natural"><button type="button" class="btn" id="finAdd">Añadir</button></div>
+          <div id="finImgs" class="fin-imgs"></div>
         </fieldset>
 
         <fieldset><legend>Extras opcionales (montaje, retirada, tapa partida…)</legend>
@@ -320,6 +322,16 @@ function productModal(p = {}) {
     $$('[data-x]', $('#imgs')).forEach((b) => (b.onclick = () => { st.images.splice(+b.dataset.x, 1); drawImgs(); }));
     $$('[data-l]', $('#imgs')).forEach((b) => (b.onclick = () => { const i = +b.dataset.l; if (i > 0) [st.images[i - 1], st.images[i]] = [st.images[i], st.images[i - 1]]; drawImgs(); }));
     $$('[data-r]', $('#imgs')).forEach((b) => (b.onclick = () => { const i = +b.dataset.r; if (i < st.images.length - 1) [st.images[i + 1], st.images[i]] = [st.images[i], st.images[i + 1]]; drawImgs(); }));
+    if ($('#finImgs')) drawFinImgs();
+  };
+  // Elegir qué foto se muestra al seleccionar cada acabado/color
+  const drawFinImgs = () => {
+    const box = $('#finImgs');
+    if (!st.finishes.length || !st.images.length) { box.innerHTML = st.finishes.length ? '<p class="muted small">Sube fotos para poder asignar una a cada acabado.</p>' : ''; return; }
+    box.innerHTML = '<p class="muted small" style="margin:12px 0 4px">Foto que se muestra al elegir cada acabado (opcional):</p>' + st.finishes.map((f) => `<div class="fin-row"><strong>${esc(f)}</strong>
+      <button type="button" class="none ${st.finishImages[f] ? '' : 'on'}" data-fi="${esc(f)}" data-u="">Ninguna</button>
+      ${st.images.map((u) => `<button type="button" class="${st.finishImages[f] === u ? 'on' : ''}" data-fi="${esc(f)}" data-u="${esc(u)}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>`).join('');
+    $$('[data-fi]', box).forEach((b) => (b.onclick = () => { if (b.dataset.u) st.finishImages[b.dataset.fi] = b.dataset.u; else delete st.finishImages[b.dataset.fi]; drawFinImgs(); }));
   };
   const drawSizes = () => {
     $('#sizes').innerHTML = st.sizes.map((s, i) => `<div class="row-item"><input data-sl="${i}" value="${esc(s.label)}" placeholder="Ej. 135x190"><input data-sp="${i}" type="number" step="0.01" min="0" value="${s.price}" placeholder="Precio €"><button type="button" class="btn sm danger" data-sx="${i}">✕</button></div>`).join('');
@@ -330,6 +342,7 @@ function productModal(p = {}) {
   const drawFins = () => {
     $('#fins').innerHTML = st.finishes.map((f, i) => `<span class="chip">${esc(f)}<button type="button" data-fx="${i}" aria-label="Quitar">✕</button></span>`).join('') || '<span class="muted">Sin acabados</span>';
     $$('[data-fx]').forEach((b) => (b.onclick = () => { st.finishes.splice(+b.dataset.fx, 1); drawFins(); }));
+    drawFinImgs();
   };
   const pairRows = (key, elId, a, b, pa, pb, typeB = 'text') => {
     const box = $('#' + elId);
@@ -369,7 +382,7 @@ function productModal(p = {}) {
       slug: f.elements.slug.value, stock: f.elements.stock.value, price: f.elements.price.value, comparePrice: f.elements.comparePrice.value,
       active: f.elements.active.checked, bestseller: f.elements.bestseller.checked, featured: f.elements.featured.checked,
       seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value,
-      images: st.images, finishes: st.finishes, sizes: st.sizes.filter((s) => s.label),
+      images: st.images, finishes: st.finishes, finishImages: st.finishImages, sizes: st.sizes.filter((s) => s.label),
       extras: st.extras.filter((x) => x.name), specs: st.specs.filter((x) => x.key && x.value), related: [...st.related]
     };
     if (!body.sizes.length && body.price === '') { $('#pfErr').textContent = 'Indica un precio o añade al menos una medida.'; return; }
@@ -405,7 +418,8 @@ function categoryModal(c = {}) {
       <label class="full">Nombre *<input name="name" required value="${esc(c.name)}"></label>
       <label class="full">Descripción<textarea name="description" rows="2">${esc(c.description)}</textarea></label>
       <label>URL (slug)<input name="slug" value="${esc(c.slug)}" placeholder="automático"></label>
-      <label>Orden<input name="order" type="number" value="${c.order ?? D.categories.length}"></label>
+      <label>Posición en el menú<input name="order" type="number" value="${c.order ?? D.categories.length}"></label>
+      <label class="full">Orden de los productos en esta categoría<select name="sort">${[['rel', 'Destacados primero'], ['asc', 'Precio: del más barato al más caro'], ['desc', 'Precio: del más caro al más barato'], ['disc', 'Mayor descuento primero'], ['name', 'Por nombre (A-Z)']].map(([v, t]) => `<option value="${v}" ${(c.sort || 'rel') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="full">Imagen (URL)<div style="display:flex;gap:8px"><input name="image" value="${esc(c.image)}" placeholder="Vacío = foto del primer producto"><label class="btn" style="display:inline-flex">Subir<input type="file" id="cImg" accept="image/*" hidden></label></div></label>
       <label class="full">Guía de compra (aparece bajo los productos, con «Ver más»)<textarea name="guide" rows="8" placeholder="## Título&#10;Texto del párrafo&#10;- Punto de lista">${esc(c.guide)}</textarea><small class="muted">Formato: «## » para títulos, «- » para listas, **texto** para negrita.</small></label>
       <div class="full"><fieldset><legend>Google (SEO)</legend><div class="grid2">
@@ -419,7 +433,7 @@ function categoryModal(c = {}) {
   $('#cf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, image: f.elements.image.value, guide: f.elements.guide.value, seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value, active: f.elements.active.checked };
+    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, sort: f.elements.sort.value, image: f.elements.image.value, guide: f.elements.guide.value, seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value, active: f.elements.active.checked };
     try { await api(c.id ? '/api/admin/categories/' + c.id : '/api/admin/categories', { method: c.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Categoría guardada'); }
     catch (ex) { $('#cfErr').textContent = ex.message; }
   };
@@ -485,6 +499,7 @@ function settings(el) {
         ${inp('standardShippingLabel', 'Nombre del envío normal')}
         ${inp('expressShippingLabel', 'Nombre de la entrega exprés')}
         ${inp('expressEta', 'Plazo de la entrega exprés', 'placeholder="24/48 h"')}
+        ${inp('assemblyShippingLabel', 'Nombre del envío con montaje', 'placeholder="Envío + montaje"')}
       </div>
       <div id="zones"></div>
       <p class="zone-warn" id="zoneWarn"></p>
@@ -573,8 +588,9 @@ function drawZones(st) {
     ${z.mode === 'envio' ? `<div class="rates"><strong class="small">Precio del envío según el importe del pedido</strong>
       ${(z.rates || []).map((r, k) => `<div class="rate-row"><span>Pedidos desde</span><input type="number" min="0" step="0.01" data-rf="from" data-r="${k}" value="${r.from}"><span>€ → envío</span><input type="number" min="0" step="0.01" data-rf="cost" data-r="${k}" value="${r.cost}"><span>€</span><button type="button" class="btn sm danger" data-rdel="${k}" aria-label="Quitar tramo">✕</button></div>`).join('')}
       <button type="button" class="btn sm" data-radd>+ Añadir tramo</button>
-      <p class="muted small" data-sum>Resumen: ${esc(Shipping.rateText(z))}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}</p>
-      <label class="exp">Entrega exprés en esta zona (€, vacío = no se ofrece)<input type="number" min="0" step="0.01" data-zf="expressCost" value="${z.expressCost ?? ''}"></label>
+      <p class="muted small" data-sum>Resumen: ${esc(Shipping.rateText(z))}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}${z.assemblyCost != null && z.assemblyCost !== '' ? ` · con montaje ${Shipping.eur(z.assemblyCost)}` : ''}</p>
+      <div class="grid2" style="max-width:720px"><label class="exp">Entrega exprés en esta zona (€, vacío = no se ofrece)<input type="number" min="0" step="0.01" data-zf="expressCost" value="${z.expressCost ?? ''}"></label>
+      <label class="exp">Envío + montaje en esta zona (€, vacío = no se ofrece)<input type="number" min="0" step="0.01" data-zf="assemblyCost" value="${z.assemblyCost ?? ''}"></label></div>
     </div>` : z.mode === 'consultar' ? '<p class="muted small">El cliente ve un aviso para pedir precio por WhatsApp y no puede terminar el pedido en la web.</p>' : '<p class="muted small">El cliente no puede hacer pedidos con envío a estas provincias.</p>'}
     <details><summary>Provincias de esta zona (${(z.provinces || []).length})</summary>
       <div class="prov-grid">${Shipping.PROVINCES.map((p) => { const o = owner(p); return `<label class="check"><input type="checkbox" data-prov="${esc(p)}" ${o === i ? 'checked' : ''}> ${esc(p)}${o >= 0 && o !== i ? ` <small class="muted">(${esc(st.zones[o].name)})</small>` : ''}</label>`; }).join('')}</div>
@@ -585,10 +601,10 @@ function drawZones(st) {
   $('#zoneWarn').innerHTML = free.length ? `<strong>Sin zona (no se envía):</strong> ${free.map(esc).join(', ')}` : '';
   $$('.zone', box).forEach((el) => {
     const z = st.zones[+el.dataset.z];
-    const sum = () => { const p = $('[data-sum]', el); if (p) p.textContent = `Resumen: ${Shipping.rateText(z)}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}`; };
+    const sum = () => { const p = $('[data-sum]', el); if (p) p.textContent = `Resumen: ${Shipping.rateText(z)}${z.expressCost != null && z.expressCost !== '' ? ` · exprés ${Shipping.eur(z.expressCost)}` : ''}${z.assemblyCost != null && z.assemblyCost !== '' ? ` · con montaje ${Shipping.eur(z.assemblyCost)}` : ''}`; };
     $$('[data-zf]', el).forEach((inp) => (inp.oninput = inp.onchange = () => {
       const k = inp.dataset.zf;
-      z[k] = k === 'expressCost' ? (inp.value === '' ? null : +inp.value) : inp.value;
+      z[k] = k === 'expressCost' || k === 'assemblyCost' ? (inp.value === '' ? null : +inp.value) : inp.value;
       if (k === 'mode' && inp.type !== 'text') { if (z.mode === 'envio' && !(z.rates || []).length) z.rates = [{ from: 0, cost: 0 }]; drawZones(st); } else sum();
     }));
     $$('[data-rf]', el).forEach((inp) => (inp.oninput = () => { z.rates[+inp.dataset.r][inp.dataset.rf] = +inp.value || 0; sum(); }));
@@ -604,7 +620,7 @@ function drawZones(st) {
     }));
     $('[data-zdel]', el).onclick = () => { if (confirm(`¿Eliminar la zona «${z.name}»? Sus provincias se quedarán sin envío.`)) { st.zones.splice(+el.dataset.z, 1); drawZones(st); } };
   });
-  $('#addZone').onclick = () => { st.zones.push({ id: 'z' + Date.now().toString(36), name: 'Nueva zona', mode: 'envio', eta: '', rates: [{ from: 0, cost: 0 }], expressCost: null, provinces: [] }); drawZones(st); $('.zone:last-of-type details').open = true; };
+  $('#addZone').onclick = () => { st.zones.push({ id: 'z' + Date.now().toString(36), name: 'Nueva zona', mode: 'envio', eta: '', rates: [{ from: 0, cost: 0 }], expressCost: null, assemblyCost: null, provinces: [] }); drawZones(st); $('.zone:last-of-type details').open = true; };
 }
 
 /* ---------- Opiniones ---------- */

@@ -39,6 +39,14 @@ const visible = (db) => ({
   pages: db.pages.filter((p) => p.active !== false)
 });
 const inCat = (db, id) => db.products.filter((p) => p.active !== false && (p.categoryId === id || (id === 'ofertas' && p.comparePrice > p.price)));
+const sortCat = (ps, mode) => {
+  const a = ps.slice();
+  if (mode === 'asc') a.sort((x, y) => x.price - y.price);
+  else if (mode === 'desc') a.sort((x, y) => y.price - x.price);
+  else if (mode === 'name') a.sort((x, y) => x.name.localeCompare(y.name, 'es'));
+  else if (mode === 'disc') a.sort((x, y) => discount(y) - discount(x));
+  return a;
+};
 const discount = (p) => (p.comparePrice > p.price ? Math.round((1 - p.price / p.comparePrice) * 100) : 0);
 const maxPrice = (p) => (p.sizes?.length ? Math.max(...p.sizes.map((s) => s.price)) : p.price);
 const absImg = (base, u) => (!u ? '' : /^https?:/.test(u) ? u : base + u);
@@ -96,7 +104,7 @@ function pageFor(db, pathname, base) {
   if (r === 'c') {
     const c = cats.find((x) => x.slug === a);
     if (!c) return null;
-    const ps = inCat(db, c.id);
+    const ps = sortCat(inCat(db, c.id), c.sort);
     const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0;
     const items = [['Inicio', '/'], [c.name, '/c/' + c.slug]];
     return {

@@ -37,11 +37,16 @@
     const z = zoneFor(s, province);
     if (!z || z.mode === 'no') return { status: 'no', zone: z };
     if (z.mode === 'consultar') return { status: 'consultar', zone: z };
-    const expressCost = z.expressCost === '' || z.expressCost == null ? null : n(z.expressCost);
+    const opt = (v) => (v === '' || v == null ? null : n(v));
+    const expressCost = opt(z.expressCost), assemblyCost = opt(z.assemblyCost);
+    const extra = { expressCost, assemblyCost };
     if (method === 'express' && expressCost != null) {
-      return { status: 'ok', zone: z, method: 'express', cost: expressCost, label: s.expressShippingLabel || 'Entrega exprés', eta: s.expressEta || '24/48 h', expressCost };
+      return { status: 'ok', zone: z, method: 'express', cost: expressCost, label: s.expressShippingLabel || 'Entrega exprés', eta: s.expressEta || '24/48 h', ...extra };
     }
-    return { status: 'ok', zone: z, method: 'standard', cost: rateFor(z, subtotal), label: s.standardShippingLabel || 'Envío estándar', eta: z.eta || '', expressCost };
+    if (method === 'montaje' && assemblyCost != null) {
+      return { status: 'ok', zone: z, method: 'montaje', cost: assemblyCost, label: s.assemblyShippingLabel || 'Envío + montaje', eta: z.eta || '', ...extra };
+    }
+    return { status: 'ok', zone: z, method: 'standard', cost: rateFor(z, subtotal), label: s.standardShippingLabel || 'Envío estándar', eta: z.eta || '', ...extra };
   }
 
   // Si todas las zonas con envío regalan el envío desde el mismo importe, lo devuelve (para la barra del carrito)

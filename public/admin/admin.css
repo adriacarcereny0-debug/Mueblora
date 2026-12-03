@@ -190,3 +190,11 @@ body { font-family: 'Archivo', system-ui, sans-serif; }
 .rate-row input { width: 110px; }
 .rates .exp { display: block; max-width: 360px; margin-top: 8px; }
 .zone-warn { color: #9a3412; font-size: 13px; }
+
+/* Foto de cada acabado */
+.fin-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.fin-row strong { min-width: 110px; font-size: 13px; }
+.fin-row button { border: 1px solid #ddd; background: #fff; padding: 2px; border-radius: 4px; cursor: pointer; line-height: 0; }
+.fin-row button img { width: 46px; height: 46px; object-fit: cover; display: block; }
+.fin-row button.none { line-height: 1; padding: 0 10px; height: 52px; font-size: 12px; }
+.fin-row button.on { outline: 2px solid #1b1b1b; outline-offset: 1px; }

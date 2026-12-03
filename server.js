@@ -254,7 +254,7 @@ app.post('/api/orders', async (req, res) => {
     items, subtotal, discount, coupon: couponCode,
     shippingMethod: ship.label, shipping: ship.cost, paymentFee,
     total: Math.round((subtotal - discount + ship.cost + paymentFee) * 100) / 100,
-    eta: q.eta || '',
+    eta: q.eta || '', assembly: q.method === 'montaje',
     payment, notes: str(b.notes, 1000), adminNotes: ''
   };
   for (const i of items) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = Math.max(0, (p.stock || 0) - i.qty); }
@@ -323,6 +323,9 @@ function cleanProduct(b, existing = {}) {
     related: (Array.isArray(b.related) ? b.related : []).map((x) => str(x, 60)).filter((x) => db.products.some((p) => p.id === x)).slice(0, 12)
   };
   p.price = sizes.length ? Math.min(...sizes.map((s) => s.price)) : num(b.price);
+  // Foto de cada acabado/color (solo acabados y fotos que existan en el producto)
+  const fi = b.finishImages && typeof b.finishImages === 'object' ? b.finishImages : {};
+  p.finishImages = Object.fromEntries(Object.entries(fi).map(([k, v]) => [str(k, 60), str(v, 500)]).filter(([k, v]) => p.finishes.includes(k) && p.images.includes(v)));
   p.updatedAt = new Date().toISOString();
   return p;
 }
@@ -359,6 +362,7 @@ function cleanCategory(b, existing = {}) {
     guide: str(b.guide, 20000),
     image: str(b.image, 500),
     order: parseInt(b.order, 10) || 0,
+    sort: ['rel', 'asc', 'desc', 'disc', 'name'].includes(b.sort) ? b.sort : 'rel',
     seoTitle: str(b.seoTitle, 120),
     seoDescription: str(b.seoDescription, 300),
     active: b.active !== false,
@@ -430,7 +434,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'expressEta', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
+    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
@@ -447,6 +451,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
       eta: str(z.eta, 60),
       rates: (Array.isArray(z.rates) ? z.rates : []).slice(0, 10).map((r) => ({ from: num(r.from), cost: num(r.cost) })),
       expressCost: z.expressCost === '' || z.expressCost == null ? null : num(z.expressCost),
+      assemblyCost: z.assemblyCost === '' || z.assemblyCost == null ? null : num(z.assemblyCost),
       // cada provincia solo puede estar en una zona
       provinces: (Array.isArray(z.provinces) ? z.provinces : []).filter((p) => Shipping.PROVINCES.includes(p) && !taken.has(p) && taken.add(p))
     }));
