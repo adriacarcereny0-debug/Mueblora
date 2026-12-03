@@ -15,8 +15,8 @@
     <form id="loginForm" class="login-card">
       <h1>Moblervia</h1>
       <p class="muted">Panel de administración</p>
-      <label>Usuario<input name="user" autocomplete="username" required></label>
-      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
+      <label>Contraseña<input name="password" type="password" autocomplete="current-password" required autofocus></label>
       <div class="error" id="loginError" role="alert"></div>
       <button class="btn primary block">Entrar</button>
     </form>

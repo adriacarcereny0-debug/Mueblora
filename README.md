@@ -10,14 +10,13 @@ ADMIN_PASSWORD="una-contraseña-segura" npm start
 ```
 
 - Tienda: http://localhost:3000
-- Panel: http://localhost:3000/admin (usuario `admin`; sin `ADMIN_PASSWORD` la contraseña es `moblervia`)
+- Panel: http://localhost:3000/admin (solo contraseña; sin `ADMIN_PASSWORD` es `moblervia`)
 
 ## Variables de entorno
 
 | Variable | Por defecto | Uso |
 |---|---|---|
 | `PORT` | `3000` | Puerto del servidor |
-| `ADMIN_USER` | `admin` | Usuario del panel |
 | `ADMIN_PASSWORD` | `moblervia` | Contraseña del panel (**cámbiala en producción**) |
 | `SESSION_SECRET` | aleatorio en `data/.secret` | Firma de la sesión |
 | `DATABASE_URL` | — | Conexión a Postgres (obligatoria en Vercel) |

@@ -265,11 +265,19 @@ app.post('/api/orders', async (req, res) => {
 });
 
 // ---------- API admin ----------
+const loginFails = {};
 app.post('/api/admin/login', async (req, res) => {
-  const { user, password } = req.body || {};
-  if (!safeEq(user || '', ADMIN_USER) || !safeEq(password || '', ADMIN_PASSWORD)) {
-    return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const now = Date.now(), f = (loginFails[ip] ||= { n: 0, t: now });
+  if (now - f.t > 15 * 60 * 1000) { f.n = 0; f.t = now; }
+  if (f.n >= 10) return res.status(429).json({ error: 'Demasiados intentos. Prueba de nuevo en 15 minutos.' });
+  const { password } = req.body || {};
+  if (!safeEq(password || '', ADMIN_PASSWORD)) {
+    f.n++;
+    await new Promise((r) => setTimeout(r, 600));
+    return res.status(401).json({ error: 'Contraseña incorrecta' });
   }
+  f.n = 0;
   const token = sign({ u: ADMIN_USER, exp: Date.now() + 1000 * 60 * 60 * 12 });
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.set('Set-Cookie', `mb_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}`);
