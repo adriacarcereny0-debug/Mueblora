@@ -434,7 +434,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification']) {
+    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);

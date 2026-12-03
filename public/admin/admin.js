@@ -463,6 +463,7 @@ function settings(el) {
       <label class="full">Descripción de la portada en Google <small class="muted">(vacío = automática)</small><textarea name="seoDescription" rows="2" maxlength="300" data-count="158">${esc(s.seoDescription)}</textarea></label>
       ${inp('siteUrl', 'Dirección principal de la web (cuando tengas dominio)', 'placeholder="https://moblervia.com"')}
       ${inp('googleVerification', 'Código de verificación de Google Search Console', 'placeholder="solo el código del content=…"')}
+      ${inp('gaId', 'ID de Google Analytics 4', 'placeholder="G-XXXXXXXXXX"')}
       <p class="muted small full">El mapa del sitio para Google está en <a href="/sitemap.xml" target="_blank">/sitemap.xml</a>.</p>
     </div></div>
 

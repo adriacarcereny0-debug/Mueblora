@@ -209,6 +209,7 @@ function render(db, req) {
     pg.price != null ? `<meta property="product:price:amount" content="${pg.price}"><meta property="product:price:currency" content="EUR">` : '',
     `<meta name="twitter:card" content="${pg.image ? 'summary_large_image' : 'summary'}">`,
     s.googleVerification ? `<meta name="google-site-verification" content="${esc(s.googleVerification)}">` : '',
+    /^G-[A-Z0-9]{4,20}$/.test(s.gaId || '') ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${s.gaId}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${s.gaId}')</script>` : '',
     ...pg.ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`)
   ].filter(Boolean).join('\n  ');
   const { cats, pages } = visible(db);
