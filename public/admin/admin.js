@@ -445,6 +445,11 @@ function settings(el) {
   const st = { promises: structuredClone(s.promises || []), faqs: structuredClone(s.faqs || []), zones: structuredClone(s.shippingZones || []) };
   const inp = (k, label, extra = '') => `<label>${label}<input name="${k}" value="${esc(s[k])}" ${extra}></label>`;
   el.innerHTML = `<form id="sf">
+    <div class="card"><h2>Mantenimiento</h2><div class="grid2">
+      <label class="check full"><input type="checkbox" name="maintenance" ${s.maintenance ? 'checked' : ''}> <strong>Web en mantenimiento</strong> (los clientes ven un aviso y no pueden comprar; tú, con la sesión del panel abierta, sigues viendo la tienda)</label>
+      <label class="full">Mensaje para los clientes <small class="muted">(vacío = mensaje por defecto)</small><input name="maintenanceText" value="${esc(s.maintenanceText)}" placeholder="Moblervia vuelve muy pronto. Estamos haciendo mejoras en la tienda."></label>
+    </div></div>
+
     <div class="card"><h2>General</h2><div class="grid2">
       ${inp('storeName', 'Nombre de la tienda')}${inp('tagline', 'Eslogan')}
       ${inp('announcement', 'Barra de anuncio superior')}${inp('announcementLink', 'Enlace del anuncio', 'placeholder="/c/ofertas"')}
@@ -569,6 +574,7 @@ function settings(el) {
     d.trustStrip = lines(d.trustStrip); d.popularSearches = lines(d.popularSearches);
     d.payCod = e.target.elements.payCod.checked;
     d.payBizum = e.target.elements.payBizum.checked;
+    d.maintenance = e.target.elements.maintenance.checked;
     d.productPerks = lines(d.productPerks);
     d.shippingZones = st.zones;
     d.notifyEmail = e.target.elements.notifyEmail.checked;

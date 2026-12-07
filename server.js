@@ -101,6 +101,26 @@ app.use('/api', async (req, res, next) => {
   try { db = await store.load(); next(); } catch (e) { next(e); }
 });
 
+// ---------- Modo mantenimiento: la tienda se cierra al público, el panel sigue funcionando ----------
+const isAdminReq = (req) => !!verify(getCookie(req, 'mb_admin'));
+app.use('/api', (req, res, next) => {
+  if (!db.settings.maintenance || /^\/admin(\/|$)/.test(req.path) || isAdminReq(req)) return next();
+  res.status(503).set({ 'Retry-After': '3600', 'Cache-Control': 'no-store' }).json({ error: 'La tienda está en mantenimiento. Vuelve en un rato.' });
+});
+function maintenancePage(s) {
+  const e = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const wa = String(s.whatsapp || '').replace(/\D/g, '');
+  const name = s.storeName || 'Moblervia';
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${e(name)} · En mantenimiento</title><meta name="robots" content="noindex"><link rel="icon" href="/favicon.svg">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f4f0;color:#2b2a27;padding:24px;box-sizing:border-box}
+main{max-width:460px;text-align:center}img{width:56px;height:58px}h1{font-size:1.6rem;margin:18px 0 8px}p{color:#5f5c56;line-height:1.55;margin:0 0 22px}
+a.btn{display:inline-block;background:#25d366;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:600}</style></head>
+<body><main><img src="/logo.svg" alt=""><h1>Estamos en mantenimiento</h1>
+<p>${e(s.maintenanceText || `${name} vuelve muy pronto. Estamos haciendo mejoras en la tienda.`)}</p>
+${wa ? `<a class="btn" href="https://wa.me/${wa}">Escríbenos por WhatsApp</a>` : ''}</main></body></html>`;
+}
+
 // ---------- API pública ----------
 const approved = () => db.reviews.filter((r) => r.status === 'aprobada');
 function reviewStats() {
@@ -436,12 +456,12 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode']) {
+    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode', 'maintenanceText']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
   if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
-  for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum']) if (b[k] !== undefined) s[k] = !!b[k];
+  for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum', 'maintenance']) if (b[k] !== undefined) s[k] = !!b[k];
   if (s.payCod === false && s.payBizum === false) return res.status(400).json({ error: 'Deja al menos una forma de pago activada' });
   if (Array.isArray(b.productPerks)) s.productPerks = b.productPerks.map((x) => str(x, 140)).filter(Boolean).slice(0, 8);
   if (Array.isArray(b.shippingZones)) {
@@ -623,6 +643,13 @@ app.use(async (req, res, next) => {
   if (/^\/(api|admin|uploads|placeholder)(\/|$)/.test(req.path) || /\.[a-z0-9]{2,5}$/i.test(req.path)) return next();
   try {
     db = await store.load();
+    if (db.settings.maintenance) {
+      // En mantenimiento nada se guarda en caché: así el admin ve la tienda y el público no
+      res.set('Cache-Control', 'no-store');
+      if (!isAdminReq(req)) return res.status(503).set('Retry-After', '3600').type('html').send(maintenancePage(db.settings));
+      const { status, html } = seo.render(db, req);
+      return res.status(status).type('html').send(html);
+    }
     const { status, html } = seo.render(db, req);
     res.status(status).type('html').set('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600').send(html);
   } catch (e) { next(e); }
