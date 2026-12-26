@@ -173,11 +173,103 @@ app.post('/api/coupon', limit('coupon', 20, 15));
 app.get('/api/orders/track', limit('track', 15, 15));
 app.get('/api/orders/:id/stripe', limit('stripecheck', 30, 15));
 app.use('/api/admin', (req, res, next) => (req.path === '/login' ? next() : limit('admin', 600, 15)(req, res, next)));
+// ---------- Redirecciones 301 ----------
+// Lista editable en el panel (db.redirects). Siempre se responde con UNA sola 301 al destino final.
+function normPath(u) {
+  let p = String(u || '').trim();
+  p = p.replace(/^https?:\/\/[^/]+/i, '').split('#')[0].split('?')[0];
+  try { p = decodeURI(p); } catch {}
+  if (!p.startsWith('/')) p = '/' + p;
+  if (p.length > 1) p = p.replace(/\/+$/, '');
+  return p.toLowerCase();
+}
+function liveUrl(p) {
+  const m = normPath(p).match(/^\/(p|c|pagina|info)\/([^/]+)$/);
+  if (!m) return false;
+  if (m[1] === 'p') return db.products.some((x) => x.slug === m[2] && x.active !== false);
+  if (m[1] === 'c') return db.categories.some((x) => x.slug === m[2] && x.active !== false);
+  return db.pages.some((x) => x.slug === m[2] && x.active !== false);
+}
+function resolveRedirect(path) {
+  const list = db.redirects || [];
+  let cur = normPath(path), dest = null;
+  const seen = new Set();
+  while (!seen.has(cur)) {
+    seen.add(cur);
+    const r = list.find((x) => x.from === cur);
+    if (!r) break;
+    dest = r.to;
+    if (/^https?:\/\//i.test(r.to)) break;
+    cur = normPath(r.to);
+    if (liveUrl(cur)) break;
+  }
+  return dest;
+}
+function addRedirect(from, to) {
+  from = normPath(from);
+  if (!to || from === normPath(to)) return;
+  db.redirects = (db.redirects || []).filter((x) => x.from !== from);
+  // Las que apuntaban a la URL antigua pasan a apuntar directamente al nuevo destino (sin cadenas)
+  for (const r of db.redirects) if (normPath(r.to) === from) r.to = to;
+  db.redirects.push({ from, to, createdAt: new Date().toISOString() });
+}
+// (se aplican en el manejador de páginas, más abajo, justo después de cargar los datos)
+// ---------- Imágenes: WebP a medida (?w=) y medidas para width/height ----------
+let sharp = null;
+try { sharp = require('sharp'); sharp.cache(false); } catch { sharp = null; }
+const IMG_WIDTHS = [160, 320, 480, 640, 960, 1280];
+const imgCache = new Map();
+const cacheImg = (k, v) => { imgCache.set(k, v); if (imgCache.size > 300) imgCache.delete(imgCache.keys().next().value); };
+async function measureImage(url) {
+  if (!sharp || !/^\/uploads\/[\w.-]+$/.test(url)) return null;
+  const img = await store.getImage(url.slice(9));
+  if (!img) return null;
+  const m = await sharp(img.data).metadata();
+  const rot = m.orientation >= 5;
+  return [rot ? m.height : m.width, rot ? m.width : m.height];
+}
+async function fillImageDims(limitN = 400) {
+  db.imgDims ||= {};
+  const urls = new Set();
+  for (const p of db.products) for (const u of p.images || []) urls.add(u);
+  for (const c of db.categories) if (c.image) urls.add(c.image);
+  for (const k of ['heroImage', 'storyImage']) if (db.settings[k]) urls.add(db.settings[k]);
+  let n = 0;
+  for (const u of urls) {
+    if (db.imgDims[u] || n >= limitN) continue;
+    try { const d = await measureImage(u); if (d) { db.imgDims[u] = d; n++; } } catch (e) { console.error('medidas', u, e.message); }
+  }
+  return n;
+}
 app.get('/uploads/:id', async (req, res, next) => {
   try {
+    const w = parseInt(req.query.w, 10);
+    const key = req.params.id + ':' + w;
+    if (sharp && IMG_WIDTHS.includes(w) && imgCache.has(key)) return res.type('image/webp').set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable').send(imgCache.get(key));
     const img = await store.getImage(req.params.id);
     if (!img) return res.status(404).end();
-    res.type(img.mime).set('Cache-Control', 'public, max-age=31536000, immutable').send(img.data);
+    if (sharp && IMG_WIDTHS.includes(w) && /^image\/(jpeg|png|webp)$/.test(img.mime)) {
+      const out = await sharp(img.data).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+      cacheImg(key, out);
+      return res.type('image/webp').set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable').send(out);
+    }
+    res.type(img.mime).set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable').send(img.data);
+  } catch (e) { next(e); }
+});
+app.get('/og/portada.jpg', async (req, res, next) => {
+  try {
+    db = await store.load();
+    const u = db.settings.heroImage || '';
+    if (!sharp || !/^\/uploads\/[\w.-]+$/.test(u)) return res.redirect(302, '/icon-512.png');
+    const key = 'og:' + u;
+    let out = imgCache.get(key);
+    if (!out) {
+      const img = await store.getImage(u.slice(9));
+      if (!img) return res.redirect(302, '/icon-512.png');
+      out = await sharp(img.data).rotate().resize(1200, 630, { fit: 'cover', position: 'attention' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+      cacheImg(key, out);
+    }
+    res.type('image/jpeg').set('Cache-Control', 'public, max-age=86400, s-maxage=86400').send(out);
   } catch (e) { next(e); }
 });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
@@ -249,6 +341,7 @@ app.get('/api/store', async (req, res) => {
     reviewsSummary: { avg, count: all.length },
     latestReviews: all.filter((r) => r.rating >= 4).slice(0, 6).map(({ name, rating, title, text, productId, createdAt }) => ({ name, rating, title, text, productId, createdAt })),
     hasCoupons: db.coupons.some((c) => c.active !== false),
+    imgDims: db.imgDims || {},
     notify: (() => { const n = require('./notify').status(); return { email: n.email && db.settings.notifyEmail !== false, sms: n.sms && db.settings.notifySms !== false }; })()
   });
 });
@@ -502,12 +595,22 @@ app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   if (i < 0) return res.status(404).json({ error: 'No encontrado' });
   if (!str(req.body?.name)) return res.status(400).json({ error: 'El nombre es obligatorio' });
   const p = cleanProduct(req.body, db.products[i]);
+  const oldSlug = db.products[i].slug;
   p.slug = uniqueSlug(db.products, req.body.slug || p.name, p.id);
+  if (oldSlug && oldSlug !== p.slug) addRedirect('/p/' + oldSlug, '/p/' + p.slug);
   db.products[i] = p;
   await saveDb();
   res.json(p);
 });
 app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
+  const gone = db.products.find((x) => x.id === req.params.id);
+  if (gone?.slug) {
+    // Por defecto, 301 a su categoría; ?redirect=/ruta para elegir otra; ?redirect=none para dejar 404
+    const cat = db.categories.find((c) => c.id === gone.categoryId && c.active !== false);
+    const want = str(req.query.redirect, 300);
+    const to = want === 'none' ? '' : want ? (want.startsWith('/') ? want : '') : (cat ? '/c/' + cat.slug : '/');
+    if (to) addRedirect('/p/' + gone.slug, to);
+  }
   db.products = db.products.filter((x) => x.id !== req.params.id);
   await saveDb();
   res.json({ ok: true });
@@ -520,6 +623,7 @@ function cleanCategory(b, existing = {}) {
     name: str(b.name, 120),
     description: str(b.description, 1000),
     guide: str(b.guide, 20000),
+    intro: str(b.intro, 2000),
     image: str(b.image, 500),
     order: parseInt(b.order, 10) || 0,
     sort: ['rel', 'asc', 'desc', 'disc', 'name'].includes(b.sort) ? b.sort : 'rel',
@@ -541,7 +645,9 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   const i = db.categories.findIndex((x) => x.id === req.params.id);
   if (i < 0) return res.status(404).json({ error: 'No encontrada' });
   const c = cleanCategory(req.body, db.categories[i]);
+  const oldSlug = db.categories[i].slug;
   c.slug = uniqueSlug(db.categories, req.body.slug || c.name, c.id);
+  if (oldSlug && oldSlug !== c.slug) addRedirect('/c/' + oldSlug, '/c/' + c.slug);
   db.categories[i] = c;
   await saveDb();
   res.json(c);
@@ -610,9 +716,10 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     else if (/^whsec_[A-Za-z0-9]+$/.test(v)) s.stripeWebhookSecret = v;
     else return res.status(400).json({ error: 'El secreto del webhook de Stripe debe empezar por whsec_' });
   }
-  for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
+  for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee', 'returnDays']) if (b[k] !== undefined) s[k] = num(b[k]);
   if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
   for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum', 'payStripe', 'maintenance']) if (b[k] !== undefined) s[k] = !!b[k];
+  s.updatedAt = new Date().toISOString();
   if (s.payStripe === true && !/^(sk|rk)_(live|test)_/.test(process.env.STRIPE_SECRET_KEY || s.stripeSecretKey || '')) return res.status(400).json({ error: 'Para activar Stripe, pega primero tu clave secreta de Stripe' });
   if (s.payCod === false && s.payBizum === false && s.payStripe !== true) return res.status(400).json({ error: 'Deja al menos una forma de pago activada' });
   if (Array.isArray(b.productPerks)) s.productPerks = b.productPerks.map((x) => str(x, 140)).filter(Boolean).slice(0, 8);
@@ -661,7 +768,9 @@ app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), async (re
     const id = uid('img') + EXT[f.mimetype];
     await store.saveImage(id, f.mimetype, f.buffer);
     urls.push('/uploads/' + id);
+    try { if (sharp) { const m = await sharp(f.buffer).metadata(); db.imgDims ||= {}; db.imgDims['/uploads/' + id] = m.orientation >= 5 ? [m.height, m.width] : [m.width, m.height]; } } catch {}
   }
+  if (db.imgDims) await saveDb();
   res.json({ urls });
 });
 
@@ -758,15 +867,47 @@ app.put('/api/admin/pages/:id', requireAdmin, async (req, res) => {
   if (i < 0) return res.status(404).json({ error: 'No encontrada' });
   if (!str(req.body?.title)) return res.status(400).json({ error: 'El título es obligatorio' });
   const p = cleanPage(req.body, db.pages[i]);
+  const oldSlug = db.pages[i].slug;
   p.slug = uniqueSlug(db.pages, req.body.slug || p.title, p.id);
+  if (oldSlug && oldSlug !== p.slug) addRedirect('/pagina/' + oldSlug, '/pagina/' + p.slug);
   db.pages[i] = p;
   await saveDb();
   res.json(p);
 });
 app.delete('/api/admin/pages/:id', requireAdmin, async (req, res) => {
+  const gone = db.pages.find((x) => x.id === req.params.id);
+  const want = str(req.query.redirect, 300);
+  if (gone?.slug && want.startsWith('/')) addRedirect('/pagina/' + gone.slug, want);
   db.pages = db.pages.filter((x) => x.id !== req.params.id);
   await saveDb();
   res.json({ ok: true });
+});
+
+// Redirecciones 301 (lista completa)
+app.put('/api/admin/redirects', requireAdmin, async (req, res) => {
+  const list = Array.isArray(req.body?.redirects) ? req.body.redirects : null;
+  if (!list) return res.status(400).json({ error: 'Lista no válida' });
+  const out = [], seen = new Set();
+  for (const r of list.slice(0, 2000)) {
+    const from = normPath(r.from);
+    let to = str(r.to, 500);
+    if (!to) continue;
+    if (!/^https?:\/\//i.test(to)) to = to.startsWith('/') ? to : '/' + to;
+    if (from === '/' || /^\/(api|admin|uploads)(\/|$)/.test(from)) return res.status(400).json({ error: `No se puede redirigir ${from}` });
+    if (from === normPath(to)) return res.status(400).json({ error: `${from} apunta a sí misma` });
+    if (seen.has(from)) continue;
+    seen.add(from);
+    out.push({ from, to, createdAt: r.createdAt || new Date().toISOString() });
+  }
+  db.redirects = out;
+  for (const r of db.redirects) { const fin = resolveRedirect(r.to); if (fin && !/^https?:/i.test(r.to)) r.to = fin; } // sin cadenas
+  await saveDb();
+  res.json({ redirects: db.redirects, live: db.redirects.filter((r) => liveUrl(r.from)).map((r) => r.from) });
+});
+app.post('/api/admin/image-dims', requireAdmin, async (req, res) => {
+  const n = await fillImageDims();
+  if (n) await saveDb();
+  res.json({ measured: n, total: Object.keys(db.imgDims || {}).length, sharp: !!sharp });
 });
 
 // Copia de seguridad
@@ -800,6 +941,11 @@ app.use(async (req, res, next) => {
   if (/^\/(api|admin|uploads|placeholder)(\/|$)/.test(req.path) || /\.[a-z0-9]{2,5}$/i.test(req.path)) return next();
   try {
     db = await store.load();
+    // Redirección 301 si la dirección ya no existe y tiene destino asignado (nunca tapa una página viva)
+    if ((db.redirects || []).length && !liveUrl(req.path)) {
+      const to = resolveRedirect(req.path);
+      if (to) return res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600').redirect(301, to);
+    }
     if (db.settings.maintenance) {
       // En mantenimiento nada se guarda en caché: así el admin ve la tienda y el público no
       res.set('Cache-Control', 'no-store');

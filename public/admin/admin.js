@@ -64,6 +64,7 @@ const views = {
   subscribers: { title: 'Suscriptores', render: subscribers },
   pages: { title: 'Páginas y blog', render: pages },
   settings: { title: 'Ajustes de la tienda', render: settings },
+  redirects: { title: 'Redirecciones 301', render: redirects },
   backup: { title: 'Copia de seguridad', render: backup }
 };
 function route() {
@@ -202,8 +203,10 @@ function products(el) {
     $$('[data-dup]').forEach((b) => (b.onclick = () => { const p = D.products.find((x) => x.id === b.dataset.dup); productModal({ ...structuredClone(p), id: undefined, slug: '', name: p.name + ' (copia)' }); }));
     $$('[data-del]').forEach((b) => (b.onclick = async () => {
       const p = D.products.find((x) => x.id === b.dataset.del);
-      if (!confirm(`¿Eliminar "${p.name}"?`)) return;
-      await api('/api/admin/products/' + p.id, { method: 'DELETE' }); await reload(); draw(); toast('Producto eliminado');
+      const cat = D.categories.find((c) => c.id === p.categoryId);
+      const to = prompt(`¿Eliminar "${p.name}"?\n\nSu dirección /p/${p.slug} redirigirá (301) a esta página, para no perder visitas ni posicionamiento en Google. Cámbiala si quieres, o déjala vacía para que dé "no encontrada".`, cat ? '/c/' + cat.slug : '/');
+      if (to === null) return;
+      await api('/api/admin/products/' + p.id + '?redirect=' + encodeURIComponent(to.trim() || 'none'), { method: 'DELETE' }); await reload(); draw(); toast(to.trim() ? `Producto eliminado · /p/${p.slug} → ${to.trim()}` : 'Producto eliminado');
     }));
   };
   $('#pq').oninput = draw; $('#pc').onchange = draw; $('#pa').onchange = draw;
@@ -417,7 +420,8 @@ function categoryModal(c = {}) {
     <div class="modal-head"><h2>${c.id ? 'Editar categoría' : 'Nueva categoría'}</h2><button type="button" class="btn ghost" data-dismiss>✕</button></div>
     <div class="modal-body"><div class="grid2">
       <label class="full">Nombre *<input name="name" required value="${esc(c.name)}"></label>
-      <label class="full">Descripción<textarea name="description" rows="2">${esc(c.description)}</textarea></label>
+      <label class="full">Descripción corta (menú y portada)<textarea name="description" rows="2">${esc(c.description)}</textarea></label>
+      <label class="full">Introducción (sale arriba, bajo el título de la categoría; vacío = la descripción corta)<textarea name="intro" rows="3">${esc(c.intro)}</textarea></label>
       <label>URL (slug)<input name="slug" value="${esc(c.slug)}" placeholder="automático"></label>
       <label>Posición en el menú<input name="order" type="number" value="${c.order ?? D.categories.length}"></label>
       <label class="full">Orden de los productos en esta categoría<select name="sort">${[['rel', 'Destacados primero'], ['asc', 'Precio: del más barato al más caro'], ['desc', 'Precio: del más caro al más barato'], ['disc', 'Mayor descuento primero'], ['name', 'Por nombre (A-Z)']].map(([v, t]) => `<option value="${v}" ${(c.sort || 'rel') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -434,7 +438,7 @@ function categoryModal(c = {}) {
   $('#cf').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target;
-    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, sort: f.elements.sort.value, image: f.elements.image.value, guide: f.elements.guide.value, seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value, active: f.elements.active.checked };
+    const body = { name: f.elements.name.value, description: f.elements.description.value, slug: f.elements.slug.value, order: f.elements.order.value, sort: f.elements.sort.value, image: f.elements.image.value, guide: f.elements.guide.value, intro: f.elements.intro.value, seoTitle: f.elements.seoTitle.value, seoDescription: f.elements.seoDescription.value, active: f.elements.active.checked };
     try { await api(c.id ? '/api/admin/categories/' + c.id : '/api/admin/categories', { method: c.id ? 'PUT' : 'POST', body: JSON.stringify(body) }); await reload(); closeModal(); route(); toast('Categoría guardada'); }
     catch (ex) { $('#cfErr').textContent = ex.message; }
   };
@@ -724,6 +728,29 @@ function subscribers(el) {
     ${list.map((s) => `<tr><td>${esc(s.email)}</td><td>${fdate(s.createdAt)}</td><td class="actions"><button class="btn sm danger" data-del="${esc(s.email)}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Aún no hay suscriptores.</td></tr>'}
   </tbody></table></div>`;
   $$('[data-del]', el).forEach((b) => (b.onclick = async () => { if (!confirm(`¿Quitar ${b.dataset.del}?`)) return; await api('/api/admin/subscribers/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' }); await reload(); route(); }));
+}
+
+/* ---------- Redirecciones 301 ---------- */
+function redirects(el) {
+  let list = (D.redirects || []).map((r) => ({ ...r }));
+  $('#viewActions').innerHTML = '<button class="btn primary" id="rdAdd">+ Añadir redirección</button>';
+  const draw = () => {
+    el.innerHTML = `<div class="card"><p class="muted">Cuando una dirección deja de existir (un producto borrado, una URL cambiada…), la redirección 301 manda a las visitas y a Google a la página nueva sin perder el posicionamiento. Al borrar un producto o cambiar su URL se crea sola.</p>
+      <div class="table-wrap"><table><thead><tr><th>Dirección antigua</th><th>Redirige a</th><th></th></tr></thead><tbody>
+      ${list.map((r, i) => `<tr><td><input data-i="${i}" data-k="from" value="${esc(r.from)}" placeholder="/p/antigua"></td><td><input data-i="${i}" data-k="to" value="${esc(r.to)}" placeholder="/c/nueva"></td><td class="actions"><a class="btn sm" href="${esc(r.from)}" target="_blank">Probar</a> <button class="btn sm danger" data-rdel="${i}">🗑</button></td></tr>`).join('') || '<tr><td colspan="3" class="empty">No hay redirecciones.</td></tr>'}
+      </tbody></table></div><button class="btn primary" id="rdSave">Guardar redirecciones</button></div>`;
+    $$('input[data-i]', el).forEach((x) => (x.oninput = () => { list[+x.dataset.i][x.dataset.k] = x.value; }));
+    $$('[data-rdel]', el).forEach((b) => (b.onclick = () => { list.splice(+b.dataset.rdel, 1); draw(); }));
+    $('#rdSave', el).onclick = async () => {
+      try {
+        const r = await api('/api/admin/redirects', { method: 'PUT', body: JSON.stringify({ redirects: list.filter((x) => x.from && x.to) }) });
+        await reload(); list = (D.redirects || []).map((x) => ({ ...x })); draw();
+        toast(r.live?.length ? `Guardado. Ojo: ${r.live.join(', ')} existe y se muestra la página, no la redirección.` : 'Redirecciones guardadas');
+      } catch (ex) { toast(ex.message, true); }
+    };
+  };
+  $('#rdAdd').onclick = () => { list.push({ from: '', to: '' }); draw(); };
+  draw();
 }
 
 /* ---------- Páginas y blog ---------- */

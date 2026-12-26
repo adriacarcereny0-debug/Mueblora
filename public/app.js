@@ -10,6 +10,13 @@ const lnk = (u) => String(u || '/').replace(/^#\/?/, '/');
 const NOIMG = '/placeholder/sin-imagen.svg', NOIMG_MINI = '/placeholder/mini.svg';
 const img = (p, i = 0) => p.images?.[i] || NOIMG;
 const thumb = (p) => p.images?.[0] || NOIMG_MINI;
+// Fotos propias en WebP a medida (?w=) con srcset y medidas reales (width/height) para que no salte la página
+const isUp = (u) => /^\/uploads\/[\w.-]+$/.test(u || '');
+const rs = (u, w) => (isUp(u) ? `${u}?w=${w}` : u);
+function imgAttrs(u, { w = 640, widths = [320, 480, 640, 960], sizes = '(max-width: 700px) 50vw, 300px' } = {}) {
+  const d = (S.imgDims || {})[u];
+  return `src="${esc(rs(u, w))}"${isUp(u) ? ` srcset="${widths.map((x) => `${esc(u)}?w=${x} ${x}w`).join(', ')}" sizes="${sizes}"` : ''}${d ? ` width="${d[0]}" height="${d[1]}"` : ''}`;
+}
 const catById = (id) => S.categories.find((c) => c.id === id);
 const discount = (p) => (p.comparePrice && p.comparePrice > p.price ? Math.round((1 - p.price / p.comparePrice) * 100) : 0);
 const wa = (msg = '') => `https://wa.me/${(S.settings.whatsapp || '').replace(/\D/g, '')}${msg ? '?text=' + encodeURIComponent(msg) : ''}`;
@@ -25,7 +32,7 @@ const sortedCat = (id) => {
 };
 // Foto que corresponde al acabado/color elegido
 const finishImg = (p, finish) => (p.finishImages || {})[finish] || '';
-const plain = (t) => String(t || '').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/^- /gm, '').replace(/\s+/g, ' ').trim();
+const plain = (t) => String(t || '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/^#+\s*/gm, '').replace(/^- /gm, '').replace(/\s+/g, ' ').trim();
 const lowStock = (p) => p.stock > 0 && p.stock <= (S.settings.lowStockThreshold || 0);
 const stars = (v) => { const n = Math.round(v); return `<span class="stars" aria-label="${v} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`; };
 const fdate = (d) => new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -35,7 +42,7 @@ function md(text) {
   const out = [];
   let list = false;
   for (const raw of String(text || '').split('\n')) {
-    const line = esc(raw.trim()).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    const line = esc(raw.trim()).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((\/[a-z0-9/_\-]*)\)/gi, '<a href="$2">$1</a>');
     if (/^- /.test(raw.trim())) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${line.slice(2)}</li>`); continue; }
     if (list) { out.push('</ul>'); list = false; }
     if (!line) continue;
@@ -103,7 +110,7 @@ function upsells(lines, max = 3) {
 }
 function miniCard(p) {
   const quick = !p.sizes?.length;
-  return `<div class="mini"><a href="/p/${esc(p.slug)}"><img src="${esc(thumb(p))}" alt=""></a><div><a href="/p/${esc(p.slug)}" class="name">${esc(p.name)}</a><div class="meta">${p.sizes?.length > 1 ? 'desde ' : ''}${eur(p.price)}</div></div>
+  return `<div class="mini"><a href="/p/${esc(p.slug)}" tabindex="-1"><img ${imgAttrs(thumb(p), { w: 160, widths: [160, 320], sizes: '80px' })} alt="" loading="lazy"></a><div><a href="/p/${esc(p.slug)}" class="name">${esc(p.name)}</a><div class="meta">${p.sizes?.length > 1 ? 'desde ' : ''}${eur(p.price)}</div></div>
     ${quick ? `<button class="btn sm" data-quick="${p.id}">Añadir</button>` : `<a class="btn sm outline" href="/p/${esc(p.slug)}">Ver</a>`}</div>`;
 }
 function renderCart() {
@@ -120,7 +127,7 @@ function renderCart() {
     ${progressBox(total)}
     ${lines.map((l, i) => `
       <div class="line-item">
-        <img src="${esc(finishImg(l.p, l.finish) || thumb(l.p))}" alt="">
+        <img ${imgAttrs(finishImg(l.p, l.finish) || thumb(l.p), { w: 160, widths: [160, 320], sizes: '80px' })} alt="" loading="lazy">
         <div>
           <div class="name">${esc(l.p.name)}</div>
           <div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')}</div>
@@ -160,8 +167,8 @@ function card(p) {
   return `
   <article class="card">
     <a class="card-img ${p.images?.[1] ? 'has-alt' : ''}" href="/p/${esc(p.slug)}">
-      <img src="${esc(img(p))}" alt="${esc(p.name)}" loading="lazy">
-      ${p.images?.[1] ? `<img class="alt" src="${esc(p.images[1])}" alt="" loading="lazy">` : ''}
+      <img ${imgAttrs(img(p))} alt="${esc(p.name)}" loading="lazy" decoding="async">
+      ${p.images?.[1] ? `<img class="alt" ${imgAttrs(p.images[1])} alt="" loading="lazy" decoding="async">` : ''}
       ${d ? `<span class="badge">-${d}%</span>` : ''}
       ${p.stock <= 0 ? '<span class="badge dark">Agotado</span>' : lowStock(p) ? `<span class="badge warn">Últimas ${p.stock} uds.</span>` : ''}
     </a>
@@ -265,13 +272,13 @@ function home() {
   const spaces = S.categories.filter((c) => !['packs', 'ofertas'].includes(c.slug) && inCat(c.id).length).slice(0, 5);
   const tiles = spaces.map((c, i) => {
     const pic = c.image || inCat(c.id).find((p) => p.images?.length)?.images[0] || NOIMG_MINI;
-    return `<a class="space-tile ${i ? '' : 'big'}" href="/c/${esc(c.slug)}"><img src="${esc(pic)}" alt="" loading="lazy"><div><small>${String(i + 1).padStart(2, '0')}</small><h3>${esc(c.name)}</h3><p>${esc(c.description || '')}</p></div>${ARR}</a>`;
+    return `<a class="space-tile ${i ? '' : 'big'}" href="/c/${esc(c.slug)}"><img ${imgAttrs(pic, { w: i ? 640 : 960, sizes: i ? '(max-width: 700px) 50vw, 25vw' : '(max-width: 700px) 100vw, 50vw' })} alt="" loading="lazy" decoding="async"><div><small>${String(i + 1).padStart(2, '0')}</small><h3>${esc(c.name)}</h3><p>${esc(c.description || '')}</p></div>${ARR}</a>`;
   }).join('');
   // Ofertas destacadas: packs de más barato a más caro; si faltan, los mayores descuentos
   let offers = sortedCat('packs').filter((p) => p.stock > 0).slice(0, 3);
   if (offers.length < 3) offers = offers.concat(S.products.filter((p) => !offers.includes(p) && p.stock > 0 && discount(p) > 0).sort((a, b) => discount(b) - discount(a))).slice(0, 3);
   const offerCards = offers.map((p) => `<a class="offer" href="/p/${esc(p.slug)}">
-      <span class="offer-img"><img src="${esc(img(p))}" alt="${esc(p.name)}" loading="lazy">${discount(p) ? `<span class="off">-${discount(p)}%</span>` : ''}</span>
+      <span class="offer-img"><img ${imgAttrs(img(p))} alt="${esc(p.name)}" loading="lazy" decoding="async">${discount(p) ? `<span class="off">-${discount(p)}%</span>` : ''}</span>
       <span class="kicker">${esc(p.type || catById(p.categoryId)?.name || '')}</span>
       <h3>${esc(shortName(p.name))}</h3>
       <span class="op">${p.sizes?.length > 1 ? '<small>desde</small>' : ''}<strong>${eur(p.price)}</strong>${discount(p) ? `<s>${eur(p.comparePrice)}</s>` : ''}</span>
@@ -280,7 +287,7 @@ function home() {
   const rows = spaces.slice(0, 4).map((c) => productRow(c.name, '', sortedCat(c.id), `/c/${c.slug}`)).join('');
   return `
   <section class="mhero">
-    ${s.heroImage ? `<img src="${esc(s.heroImage)}" alt="" fetchpriority="high">` : ''}
+    ${s.heroImage ? `<img ${imgAttrs(s.heroImage, { w: 1280, widths: [640, 960, 1280], sizes: '100vw' })} alt="" fetchpriority="high">` : ''}
     <div class="wrap">
       <span class="kicker">Bienvenido a ${esc(s.storeName)}</span>
       <h1>${itx(s.heroTitle)}</h1>
@@ -302,7 +309,7 @@ function home() {
   </div></section>` : ''}
 
   <section class="split">
-    ${s.storyImage ? `<img src="${esc(s.storyImage)}" alt="" loading="lazy">` : '<span></span>'}
+    ${s.storyImage ? `<img ${imgAttrs(s.storyImage, { w: 960, widths: [640, 960, 1280], sizes: '(max-width: 900px) 100vw, 50vw' })} alt="" loading="lazy" decoding="async">` : '<span></span>'}
     <div>
       <span class="kicker">A tu medida</span>
       <h2>Todas las medidas.<br>Todos los colores.<br><em>Tú eliges.</em></h2>
@@ -347,7 +354,7 @@ function mountConfigurator() {
     const s = p.sizes?.find((x) => x.label === st.size) || p.sizes?.[0];
     const price = s ? s.price : p.price;
     el.innerHTML = `
-      <img src="${esc(finishImg(p, st.finish) || img(p))}" alt="${esc(p.name)}">
+      <img ${imgAttrs(finishImg(p, st.finish) || img(p))} alt="${esc(p.name)}">
       <div>
         <div class="field"><label for="cfgPack">Pack</label><select id="cfgPack">${packs.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
         ${p.sizes?.length ? `<div class="field"><span class="label">Medida</span><div class="chips">${p.sizes.map((x) => `<button class="chip ${x.label === s.label ? 'on' : ''}" data-size="${esc(x.label)}">${esc(x.label)}</button>`).join('')}</div></div>` : ''}
@@ -394,7 +401,7 @@ function listing(slug) {
   const c = S.categories.find((x) => x.slug === slug);
   if (!c) return notFound();
   return listingShell(`<div class="breadcrumbs"><a href="/">Inicio</a> / ${esc(c.name)}</div>
-    <div class="listing-head"><h1>${esc(c.name)}</h1><p class="muted">${esc(c.description)}</p></div>`,
+    <div class="listing-head"><h1>${esc(c.name)}</h1><p class="muted">${esc(c.intro || c.description)}</p></div>`,
     c.guide ? `<section class="guide"><div class="guide-body" id="guideBody">${md(c.guide)}</div><button class="btn outline sm" id="guideMore">Ver más</button></section>` : '');
 }
 function search(q) {
@@ -490,7 +497,7 @@ function product(slug) {
     <div class="pdp" id="pdp"></div>
     <div id="complete"></div>
     <section class="reviews-section" id="reviews"></section>
-  </div>${productRow('También te puede interesar', '', related, c ? '/c/' + c.slug : '')}
+  </div>${productRow('Productos relacionados', '', related, c ? '/c/' + c.slug : '')}
   <div class="sticky-buy" id="stickyBuy"></div>`;
 }
 function mountProduct(slug) {
@@ -513,8 +520,8 @@ function mountProduct(slug) {
     const unit = base + extrasTotal;
     el.innerHTML = `
       <div class="gallery">
-        <div class="gallery-main"><img src="${esc(imgs[st.img])}" alt="${esc(p.name)}">${d ? `<span class="badge">-${d}%</span>` : ''}</div>
-        ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((u, i) => `<button class="${i === st.img ? 'on' : ''}" data-img="${i}" aria-label="Imagen ${i + 1}"><img src="${esc(u)}" alt=""></button>`).join('')}</div>` : ''}
+        <div class="gallery-main"><img ${imgAttrs(imgs[st.img], { w: 960, widths: [480, 640, 960, 1280], sizes: '(max-width: 900px) 100vw, 600px' })} alt="${esc(p.name)}${st.img ? ` – foto ${st.img + 1}` : ''}" fetchpriority="high">${d ? `<span class="badge">-${d}%</span>` : ''}</div>
+        ${imgs.length > 1 ? `<div class="thumbs">${imgs.map((u, i) => `<button class="${i === st.img ? 'on' : ''}" data-img="${i}" aria-label="Imagen ${i + 1}"><img ${imgAttrs(u, { w: 160, widths: [160, 320], sizes: '80px' })} alt="" loading="lazy"></button>`).join('')}</div>` : ''}
       </div>
       <div class="buybox">
         <span class="card-type">${esc(p.type)}</span>
@@ -539,6 +546,7 @@ function mountProduct(slug) {
           ${p.specs?.length ? `<details><summary>Características</summary><table class="specs">${p.specs.map((x) => `<tr><th>${esc(x.key)}</th><td>${esc(x.value)}</td></tr>`).join('')}</table></details>` : ''}
           ${s.shippingInfo ? `<details><summary>Envío y entrega</summary><div class="desc prose">${md(s.shippingInfo)}</div></details>` : ''}
           ${s.returnsInfo ? `<details><summary>Devoluciones y garantía</summary><div class="desc prose">${md(s.returnsInfo)}</div></details>` : ''}
+          ${(() => { const fq = window.PInfo ? PInfo.faqs(p, s) : []; return fq.length ? `<details><summary>Preguntas frecuentes</summary><div class="desc prose">${fq.map((f) => `<p><strong>${esc(f.q)}</strong><br>${esc(f.a)}</p>`).join('')}</div></details>` : ''; })()}
         </div>
       </div>`;
     $('#stickyBuy').innerHTML = p.stock > 0 ? `<div class="wrap"><span class="sb-name">${esc(p.name)}</span><strong>${eur(unit * st.qty)}</strong><button class="btn" data-sticky>Añadir</button></div>` : '';
@@ -645,7 +653,7 @@ function checkout() {
     </form>
     <aside class="panel summary">
       <h2>Resumen</h2>
-      ${lines.map((l) => `<div class="line-item" style="grid-template-columns:56px 1fr auto"><img src="${esc(finishImg(l.p, l.finish) || thumb(l.p))}" alt="" style="width:56px;height:56px"><div><div class="name">${esc(l.p.name)}</div><div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')} · x${l.qty}</div>${(l.extras || []).length ? `<div class="meta">+ ${l.extras.map(esc).join(', ')}</div>` : ''}</div><strong>${eur(l.price * l.qty)}</strong></div>`).join('')}
+      ${lines.map((l) => `<div class="line-item" style="grid-template-columns:56px 1fr auto"><img src="${esc(rs(finishImg(l.p, l.finish) || thumb(l.p), 160))}" alt="" style="width:56px;height:56px"><div><div class="name">${esc(l.p.name)}</div><div class="meta">${[l.size, l.finish].filter(Boolean).map(esc).join(' · ')} · x${l.qty}</div>${(l.extras || []).length ? `<div class="meta">+ ${l.extras.map(esc).join(', ')}</div>` : ''}</div><strong>${eur(l.price * l.qty)}</strong></div>`).join('')}
       ${S.hasCoupons ? `<form class="coupon" id="couponForm"><input name="code" placeholder="Código de descuento" aria-label="Código de descuento"><button class="btn outline sm">Aplicar</button></form><div class="error" id="couponMsg"></div>` : ''}
       <div class="cart-foot" id="coTotals"></div>
     </aside>
@@ -816,7 +824,7 @@ function mountSearch() {
       drop.innerHTML = pop.length ? `<div class="sd-title">Búsquedas populares</div>${pop.map((t) => `<a href="/buscar/${encodeURIComponent(t)}" class="sd-pop">${esc(t)}</a>`).join('')}` : '';
     } else {
       const res = searchProducts(q).slice(0, 6);
-      drop.innerHTML = res.length ? res.map((p) => `<a href="/p/${esc(p.slug)}" class="sd-item"><img src="${esc(thumb(p))}" alt=""><span>${esc(p.name)}</span><strong>${eur(p.price)}</strong></a>`).join('') + `<a class="sd-all" href="/buscar/${encodeURIComponent(q)}">Ver todos los resultados</a>` : '<div class="sd-title">No se encontraron resultados</div>';
+      drop.innerHTML = res.length ? res.map((p) => `<a href="/p/${esc(p.slug)}" class="sd-item"><img src="${esc(rs(thumb(p), 160))}" alt="" loading="lazy"><span>${esc(p.name)}</span><strong>${eur(p.price)}</strong></a>`).join('') + `<a class="sd-all" href="/buscar/${encodeURIComponent(q)}">Ver todos los resultados</a>` : '<div class="sd-title">No se encontraron resultados</div>';
     }
     drop.hidden = !drop.innerHTML;
   };
@@ -908,10 +916,17 @@ function setMenu(on) {
 $('#menuBtn').onclick = () => { const on = !$('#nav').classList.contains('open'); setMenu(on); if (on) { $('#searchForm').classList.remove('open'); $('#searchDrop').hidden = true; } };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCart(); setMenu(false); } });
 /* ---------- Título y descripción de cada página (SEO) ---------- */
+function shortTitle(name, shop, extra = '') {
+  const full = `${name}${extra} | ${shop}`;
+  if (full.length <= 60) return full;
+  const base = String(name).split(/ [·–—-] /)[0].trim();
+  const t = `${base}${extra} | ${shop}`;
+  return t.length <= 60 ? t : (`${base} | ${shop}`.length <= 60 ? `${base} | ${shop}` : base.slice(0, 60));
+}
 function setMeta(title, desc, canonical, noindex) {
   document.title = title;
   const set = (sel, make, attr, val) => { let el = document.head.querySelector(sel); if (!el) { el = make(); document.head.appendChild(el); } el.setAttribute(attr, val); };
-  const d = String(desc || '').replace(/\*\*|^#+\s*|^- /gm, '').replace(/\s+/g, ' ').trim();
+  const d = String(desc || '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|^#+\s*|^- /gm, '').replace(/\s+/g, ' ').trim();
   const clipped = d.length > 158 ? d.slice(0, 157).replace(/\s+\S*$/, '') + '…' : d;
   set('meta[name="description"]', () => Object.assign(document.createElement('meta'), { name: 'description' }), 'content', clipped);
   set('meta[property="og:title"]', () => { const m = document.createElement('meta'); m.setAttribute('property', 'og:title'); return m; }, 'content', title);
@@ -921,9 +936,9 @@ function setMeta(title, desc, canonical, noindex) {
 function metaFor(r, a) {
   const s = S.settings, shop = s.storeName;
   const pay = 'Pago al recibir: efectivo, tarjeta o Bizum.';
-  if (!r) return setMeta(s.seoTitle || `${shop} · Canapés abatibles, colchones y sofás con pago al recibir`, s.seoDescription || `Canapés abatibles, colchones, sofás, armarios y muebles auxiliares. ${pay}`, '/');
-  if (r === 'c') { const c = S.categories.find((x) => x.slug === a); if (c) { const ps = inCat(c.id); const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0; return setMeta(c.seoTitle || `${c.name}${ps.length ? ` desde ${eur(min)}` : ''} | ${shop}`, c.seoDescription || `${c.name}: ${c.description} ${ps.length} modelos. ${pay}`, '/c/' + c.slug); } }
-  if (r === 'p') { const p = S.products.find((x) => x.slug === a); if (p) return setMeta(p.seoTitle || (`${p.name} | ${shop}`.length <= 48 ? `${p.name} desde ${eur(p.price)} | ${shop}` : `${p.name} | ${shop}`), p.seoDescription || `${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}. ${p.description} ${pay}`, '/p/' + p.slug); }
+  if (!r) return setMeta(s.seoTitle || `Canapés, colchones y sofás con montaje | ${shop}`, s.seoDescription || `Canapés abatibles, colchones, sofás, armarios y muebles auxiliares. ${pay}`, '/');
+  if (r === 'c') { const c = S.categories.find((x) => x.slug === a); if (c) { const ps = inCat(c.id); const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0; return setMeta(c.seoTitle || shortTitle(c.name, shop, ps.length ? ` desde ${eur(min)}` : ''), c.seoDescription || `${c.name}: ${c.description} ${ps.length} modelos. ${pay}`, '/c/' + c.slug); } }
+  if (r === 'p') { const p = S.products.find((x) => x.slug === a); if (p) return setMeta(p.seoTitle || shortTitle(p.name, shop), p.seoDescription || `${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}. ${p.description} ${pay}`, '/p/' + p.slug); }
   if (r === 'blog') return setMeta(`Blog y guías de compra | ${shop}`, `Guías para elegir colchón, canapé, sofá y muebles de ${shop}.`, '/blog');
   if (r === 'pagina') return; // se fija al cargar el contenido
   const T = { buscar: 'Buscar', checkout: 'Finalizar pedido', ok: 'Pedido recibido', seguimiento: 'Estado de mi pedido' };
