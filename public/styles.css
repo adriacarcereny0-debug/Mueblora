@@ -859,3 +859,5 @@ em.it, .it { font-family: var(--it); font-style: italic; font-weight: 500; lette
 .home-rows .block:last-child { padding-bottom: 40px; }
 .home-rows .section-head h2 { font-size: clamp(1.7rem, 3.2vw, 2.3rem); letter-spacing: -.035em; }
 .home-rows .link-more { color: var(--ink); border-bottom: 1px solid var(--gold); text-decoration: none; padding-bottom: 4px; font-size: .88rem; }
+.cta-band { border-radius: 0; margin: 0; }
+@media (max-width: 760px) { .mstrip span + span::before { display: none; } .mstrip .wrap { gap: 8px 22px; } }
