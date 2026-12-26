@@ -755,3 +755,4 @@ a.tb-item:hover { text-decoration: underline; }
 /* Pie */
 .footer { background: #2a211b; }
 .footer h4 { font-size: 1.25rem; }
+@media (max-width: 600px) { .card .price .now { font-size: 1.45rem; } .card .price .was { font-size: .85rem; } }
