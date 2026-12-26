@@ -23,7 +23,7 @@ function loadSecret() {
   if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'));
   return fs.readFileSync(f, 'utf8').trim();
 }
-const SECRET = loadSecret();
+const SECRET = crypto.createHmac('sha256', loadSecret()).update('admin-password:' + ADMIN_PASSWORD).digest('hex');
 
 // ---------- Datos ----------
 let db;
@@ -73,7 +73,50 @@ const safeEq = (a, b) => {
 // ---------- App ----------
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '5mb' }));
+app.set('trust proxy', true);
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://connect.facebook.net https://www.googletagmanager.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https://www.facebook.com https://*.google-analytics.com https://*.googletagmanager.com",
+  "connect-src 'self' https://www.facebook.com https://connect.facebook.net https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+  "frame-src 'none'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", 'upgrade-insecure-requests'
+].join('; ');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': CSP,
+    'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Cross-Origin-Opener-Policy': 'same-origin'
+  });
+  if (req.path.startsWith('/api/admin') || req.path.startsWith('/admin')) res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+  next();
+});
+// Límite de peticiones por IP (por instancia) para los formularios públicos y el panel
+const hits = new Map();
+const clientIp = (req) => String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+function limit(name, max, minutes) {
+  return (req, res, next) => {
+    const k = name + '|' + clientIp(req), now = Date.now();
+    const h = hits.get(k);
+    if (!h || now - h.t > minutes * 60000) hits.set(k, { n: 1, t: now });
+    else if (++h.n > max) return res.status(429).set('Retry-After', String(minutes * 60)).json({ error: 'Demasiadas peticiones. Prueba de nuevo en unos minutos.' });
+    if (hits.size > 20000) for (const [key, v] of hits) if (now - v.t > 3600000) hits.delete(key);
+    next();
+  };
+}
+app.use('/api/admin', express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '100kb' }));
+app.post('/api/orders', limit('orders', 8, 15));
+app.post('/api/reviews', limit('reviews', 5, 15));
+app.post('/api/subscribe', limit('subscribe', 5, 15));
+app.post('/api/coupon', limit('coupon', 20, 15));
+app.get('/api/orders/track', limit('track', 15, 15));
+app.use('/api/admin', (req, res, next) => (req.path === '/login' ? next() : limit('admin', 600, 15)(req, res, next)));
 app.get('/uploads/:id', async (req, res, next) => {
   try {
     const img = await store.getImage(req.params.id);
@@ -297,20 +340,20 @@ const baseUrl = (req) => `${String(req.headers['x-forwarded-proto'] || req.proto
 // ---------- API admin ----------
 const loginFails = {};
 app.post('/api/admin/login', async (req, res) => {
-  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-  const now = Date.now(), f = (loginFails[ip] ||= { n: 0, t: now });
-  if (now - f.t > 15 * 60 * 1000) { f.n = 0; f.t = now; }
-  if (f.n >= 10) return res.status(429).json({ error: 'Demasiados intentos. Prueba de nuevo en 15 minutos.' });
+  const ip = clientIp(req);
+  const now = Date.now(), f = (loginFails[ip] ||= { n: 0, t: now }), g = (loginFails['*'] ||= { n: 0, t: now });
+  for (const x of [f, g]) if (now - x.t > 15 * 60 * 1000) { x.n = 0; x.t = now; }
+  if (f.n >= 5 || g.n >= 40) return res.status(429).json({ error: 'Demasiados intentos. Prueba de nuevo en 15 minutos.' });
   const { password } = req.body || {};
   if (!safeEq(password || '', ADMIN_PASSWORD)) {
-    f.n++;
-    await new Promise((r) => setTimeout(r, 600));
+    f.n++; g.n++;
+    await new Promise((r) => setTimeout(r, 1000));
     return res.status(401).json({ error: 'Contraseña incorrecta' });
   }
   f.n = 0;
-  const token = sign({ u: ADMIN_USER, exp: Date.now() + 1000 * 60 * 60 * 12 });
+  const token = sign({ u: ADMIN_USER, exp: Date.now() + 1000 * 60 * 60 * 8 });
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  res.set('Set-Cookie', `mb_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure}`);
+  res.set('Set-Cookie', `mb_admin=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${secure}`);
   res.json({ ok: true });
 });
 app.post('/api/admin/logout', async (req, res) => {
@@ -500,6 +543,11 @@ const upload = multer({
 });
 app.post('/api/admin/upload', requireAdmin, upload.array('files', 20), async (req, res) => {
   const urls = [];
+  const MAGIC = { 'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    'image/png': (b) => b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    'image/gif': (b) => b.slice(0, 4).toString('latin1') === 'GIF8',
+    'image/webp': (b) => b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP' };
+  if ((req.files || []).some((f) => !MAGIC[f.mimetype] || !MAGIC[f.mimetype](f.buffer))) return res.status(400).json({ error: 'Solo se admiten imágenes JPG, PNG, WebP o GIF' });
   for (const f of req.files || []) {
     const id = uid('img') + EXT[f.mimetype];
     await store.saveImage(id, f.mimetype, f.buffer);
