@@ -233,6 +233,27 @@ document.addEventListener('submit', async (e) => {
 });
 
 /* ---------- Inicio ---------- */
+// "Pack Canapé Abatible de madera + Colchón Royal – ..." → más corto para la portada
+const shortName = (n) => String(n).replace(/\s+[–-]\s.*$/, '').replace(/\s+de madera/i, '').slice(0, 70);
+// Resalta la primera palabra del título con el color de la marca
+const hl = (t) => { const [a, ...r] = String(t || '').split(' '); return `<span>${esc(a)}</span> ${esc(r.join(' '))}`; };
+function mountPromo() {
+  const tr = $('#promoTrack'), dots = $('#promoDots');
+  if (!tr || !dots) return;
+  const n = tr.children.length; let i = 0, t;
+  const go = (k) => { i = (k + n) % n; tr.scrollTo({ left: tr.clientWidth * i, behavior: 'smooth' }); };
+  const restart = () => {
+    clearInterval(t);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    t = setInterval(() => { if (document.contains(tr)) go(i + 1); else clearInterval(t); }, 5500);
+  };
+  dots.onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) { go(+b.dataset.go); restart(); } };
+  tr.addEventListener('scroll', () => {
+    const k = Math.round(tr.scrollLeft / tr.clientWidth); i = k;
+    $$('button', dots).forEach((b, j) => b.classList.toggle('on', j === k));
+  }, { passive: true });
+  restart();
+}
 function home() {
   const s = S.settings;
   const rs = S.reviewsSummary || {};
@@ -246,18 +267,33 @@ function home() {
   const best = S.products.filter((p) => p.bestseller || p.featured);
   const packs = sortedCat('packs');
   const blog = S.pages.filter((p) => p.kind === 'blog').slice(0, 3);
-  return `
-  <section class="hero ${s.heroImage ? 'has-img' : ''}">
-    ${s.heroImage ? `<div class="hero-bg" style="background-image:url('${esc(s.heroImage)}')"></div>` : ''}
-    <div class="wrap">
-      <h1>${esc(s.heroTitle)}</h1>
-      <p>${esc(s.heroSubtitle)}</p>
-      <div class="hero-actions">
-        <a class="btn" href="${esc(lnk(s.heroCtaLink || '/c/packs'))}">${esc(s.heroCta || 'Ver productos')}</a>
-        <a class="btn outline" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">WhatsApp</a>
+  // Portada: las mejores ofertas reales del catálogo, con su foto y su precio
+  const promo = S.products.filter((p) => p.stock > 0 && discount(p) >= 10 && p.images?.length)
+    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || discount(b) - discount(a)).slice(0, 4);
+  const slides = promo.map((p, i) => `<div class="slide">
+      <img src="${esc(p.images[0])}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>
+      <div class="slide-box">
+        <span class="slide-kicker">${esc(catById(p.categoryId)?.name || 'Oferta')}</span>
+        <h2 class="slide-title">${esc(shortName(p.name))}</h2>
+        <div class="slide-prices">
+          <span class="slide-was">Antes <s>${eur(p.comparePrice)}</s></span>
+          <span class="slide-tag"><small>${p.sizes?.length > 1 ? 'Desde' : 'Ahora'}</small>${eur(p.price)}</span>
+        </div>
+        <a class="btn cta" href="/p/${esc(p.slug)}">Ver oferta</a>
       </div>
-    </div>
-  </section>
+      <span class="slide-off">-${discount(p)}%</span>
+    </div>`).join('');
+  const payChips = [s.payCod !== false && '<span class="pay-chip"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg> Efectivo al recibir</span>',
+    s.payBizum !== false && '<span class="pay-chip bizum">bizum</span>'].filter(Boolean).join('');
+  return `
+  ${slides ? `<section class="promo" aria-label="Ofertas destacadas"><div class="promo-track" id="promoTrack">${slides}</div>
+    ${promo.length > 1 ? `<div class="promo-dots" id="promoDots">${promo.map((_, i) => `<button aria-label="Oferta ${i + 1}" data-go="${i}" class="${i ? '' : 'on'}"></button>`).join('')}</div>` : ''}</section>` : ''}
+  ${payChips ? `<div class="paybar"><div class="wrap"><span>Paga como prefieras:</span>${payChips}</div></div>` : ''}
+  <section class="intro"><div class="wrap">
+    <h1>${hl(s.heroTitle)}</h1>
+    <p>${esc(s.heroSubtitle)}</p>
+    <div class="hero-actions"><a class="btn" href="${esc(lnk(s.heroCtaLink || '/c/packs'))}">${esc(s.heroCta || 'Ver productos')}</a><a class="btn outline" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Pregúntanos por WhatsApp</a></div>
+  </div></section>
   <div class="trust-bar"><div class="wrap">
     ${(s.promises || []).slice(0, 4).map((x) => `<div><strong>${esc(x.title)}</strong><span>${esc(x.text)}</span></div>`).join('')}
   </div></div>
@@ -788,8 +824,19 @@ function chrome() {
   const s = S.settings;
   $('#logoText').textContent = s.storeName;
   $('#announcement').innerHTML = s.announcement ? `<a href="${esc(lnk(s.announcementLink))}">${esc(s.announcement)}</a>` : '';
-  const items = (s.trustStrip || []).map((t) => `<span>${esc(t)}</span>`).join('');
-  const half = items.repeat(4); $('#trustStrip').innerHTML = half + half;
+  const tel = (s.phone || '').replace(/\s/g, '');
+  const IC = {
+    head: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
+    tel: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+  };
+  $('#topbar').innerHTML = `<div class="wrap topbar-row">
+    <span class="tb-item tb-hide">${IC.head} Atención al cliente</span>
+    ${s.phone ? `<a class="tb-item" href="tel:${esc(tel)}">${IC.tel} ${esc(s.phone)}</a>` : ''}
+    ${s.whatsapp ? `<a class="tb-item" href="${wa('Hola, tengo una consulta')}" target="_blank" rel="noopener">${IC.wa} WhatsApp</a>` : ''}
+    ${s.hours ? `<span class="tb-item tb-hide">${IC.clock} ${esc(s.hours)}</span>` : ''}
+  </div>`;
   $('#supportLink').href = wa();
   $('#waFloat').href = wa('Hola, tengo una consulta');
   $('#navInner').innerHTML = S.categories.map((c) => `<a href="/c/${esc(c.slug)}" data-slug="${esc(c.slug)}" class="${c.slug === 'ofertas' ? 'sale' : ''}">${esc(c.name)}</a>`).join('');
@@ -819,7 +866,7 @@ function route() {
   window._pdpObs?.disconnect();
   $$('#navInner a').forEach((x) => x.classList.toggle('active', r === 'c' && x.dataset.slug === a));
   if (pxRoutes++ && window.fbq) window.fbq('track', 'PageView');
-  if (!r) { main.innerHTML = home(); mountConfigurator(); mountQuiz(); }
+  if (!r) { main.innerHTML = home(); mountPromo(); mountConfigurator(); mountQuiz(); }
   else if (r === 'c') { main.innerHTML = listing(a); const c = S.categories.find((x) => x.slug === a); if (c) mountListing(inCat(c.id), c.sort); }
   else if (r === 'p') { main.innerHTML = product(a); mountProduct(a); }
   else if (r === 'buscar') { main.innerHTML = search(a || ''); mountListing(searchProducts(a || '')); $('#searchInput').value = a || ''; }

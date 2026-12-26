@@ -637,3 +637,121 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
   .logo span { font-size: .9rem; letter-spacing: .02em; }
   .icon-btn, .support { padding: 6px; }
 }
+
+/* ==========================================================================
+   Estilo de tienda (dic. 2026): barra de contacto, portada con ofertas,
+   letra condensada y precios grandes. Sobrescribe lo anterior.
+   ========================================================================== */
+:root {
+  --brand: #c4471c;
+  --brand-dark: #9e3712;
+  --brand-ink: #ffffff;
+  --accent: #c4471c;
+  --cta: #ffd02e;
+  --cta-ink: #2a1a0c;
+  --ink: #241c16;
+  --muted: #6d625a;
+  --soft: #f5f1ec;
+  --line: #e6dfd7;
+  --radius: 6px;
+  --serif: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  --sans: 'Barlow', Arial, sans-serif;
+}
+body { font-size: 16.5px; }
+h1, h2, h3 { font-weight: 700; letter-spacing: 0; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
+
+/* Barra de contacto superior */
+.topbar { background: var(--brand); color: #fff; font-size: .92rem; font-weight: 500; }
+.topbar:empty { display: none; }
+.topbar-row { display: flex; align-items: center; gap: 26px; min-height: 40px; overflow-x: auto; scrollbar-width: none; }
+.tb-item { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; text-decoration: none; color: #fff; }
+a.tb-item:hover { text-decoration: underline; }
+.announcement { background: var(--cta); color: var(--cta-ink); font-weight: 600; }
+@media (max-width: 760px) {
+  .tb-hide { display: none; }
+  .topbar-row { justify-content: center; gap: 22px; min-height: 36px; font-size: .88rem; }
+}
+
+/* Cabecera */
+.header { border-bottom: 0; box-shadow: 0 1px 0 var(--line); }
+.logo { color: #46331f; }
+.nav-inner a { font-weight: 600; font-size: .95rem; }
+.nav-inner a:hover, .nav-inner a.active { color: var(--brand); border-color: var(--brand); }
+.nav-inner a.sale { color: #fff; background: var(--brand); border-radius: var(--radius); margin: 6px 0 6px 6px; padding: 4px 12px; border: 0; }
+.nav-inner a.sale:hover, .nav-inner a.sale.active { background: var(--brand-dark); color: #fff; }
+.cart-count { background: var(--brand); }
+
+/* Botones */
+.btn { border-radius: var(--radius); font-weight: 700; letter-spacing: .01em; background: var(--brand); }
+.btn:hover { background: var(--brand-dark); }
+.btn.outline { border-color: var(--ink); background: transparent; }
+.btn.cta { background: var(--cta); color: var(--brand-dark); font-family: var(--serif); font-size: 1.25rem; text-transform: uppercase; letter-spacing: .03em; padding: 12px 26px; box-shadow: 0 3px 0 rgba(0, 0, 0, .12); }
+.btn.cta:hover { background: #ffc400; }
+
+/* Portada: carrusel de ofertas */
+.promo { position: relative; background: var(--soft); }
+.promo-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.promo-track::-webkit-scrollbar { display: none; }
+.slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; min-height: 460px; display: flex; align-items: center; justify-content: flex-end; overflow: hidden; }
+.slide > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0) 35%, rgba(255, 255, 255, .55) 100%); }
+.slide-box { position: relative; z-index: 1; width: min(460px, 92%); margin: 0 6vw 0 16px; padding: 26px 28px; background: rgba(255, 255, 255, .94); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.slide-kicker { display: inline-block; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--brand); margin-bottom: 4px; }
+.slide-title { font-size: clamp(1.7rem, 3.6vw, 2.5rem); line-height: 1.05; margin: 0 0 14px; }
+.slide-prices { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.slide-was { font-family: var(--serif); font-size: 1.25rem; text-transform: uppercase; color: var(--muted); }
+.slide-tag { display: inline-flex; flex-direction: column; background: var(--brand); color: #fff; font-family: var(--serif); font-weight: 800; font-size: clamp(2.1rem, 5vw, 2.9rem); line-height: 1; padding: 8px 16px 10px; border-radius: 4px; }
+.slide-tag small { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .9; margin-bottom: 2px; }
+.slide-off { position: absolute; z-index: 1; top: 18px; left: 18px; background: var(--cta); color: var(--cta-ink); font-family: var(--serif); font-weight: 800; font-size: 1.5rem; padding: 6px 14px; border-radius: 4px; transform: rotate(-3deg); }
+.promo-dots { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 8px; }
+.promo-dots button { width: 10px; height: 10px; border-radius: 50%; border: 0; padding: 0; background: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(0, 0, 0, .2); cursor: pointer; }
+.promo-dots button.on { background: var(--brand); width: 26px; border-radius: 5px; }
+@media (max-width: 760px) {
+  .slide { min-height: 0; flex-direction: column; justify-content: flex-end; align-items: stretch; }
+  .slide > img { position: relative; height: 250px; }
+  .slide::after { display: none; }
+  .slide-box { width: auto; margin: -38px 12px 34px; padding: 18px 18px 20px; }
+  .slide-tag { font-size: 2.2rem; }
+  .btn.cta { width: 100%; }
+}
+
+/* Formas de pago */
+.paybar { background: #fff; border-bottom: 1px solid var(--line); }
+.paybar .wrap { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding-block: 14px; font-weight: 600; }
+.pay-chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 600; background: #fff; }
+.pay-chip.bizum { color: #05a3a9; font-weight: 800; letter-spacing: -.01em; font-size: 1.05rem; padding: 5px 16px; }
+
+/* Bloque de bienvenida */
+.intro { text-align: center; padding: 44px 0 36px; background: var(--soft); }
+.intro h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); margin: 0 0 10px; }
+.intro h1 span { color: var(--brand); }
+.intro p { max-width: 640px; margin: 0 auto 22px; color: var(--muted); font-size: 1.1rem; }
+.intro .hero-actions { justify-content: center; }
+
+/* Cinta de garantías */
+.trust-bar { background: #fff; }
+.trust-bar strong { font-size: 1.3rem; color: var(--ink); }
+.trust-bar strong::before { content: '✓'; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--brand); color: #fff; font-size: .8rem; vertical-align: 3px; font-family: var(--sans); }
+
+/* Secciones */
+.section-head h2 { position: relative; padding-bottom: 8px; }
+.section-head h2::after { content: ''; position: absolute; left: 0; bottom: 0; width: 46px; height: 4px; border-radius: 2px; background: var(--brand); }
+.link-more { color: var(--brand); }
+.cat-tile h3 { font-size: 1.45rem; }
+
+/* Tarjetas de producto: precio grande, como en tienda */
+.card { border-color: var(--line); }
+.badge { border-radius: 4px; font-family: var(--serif); font-weight: 800; font-size: .95rem; padding: 3px 9px; background: var(--brand); }
+.card-title { font-weight: 600; font-size: 1.02rem; }
+.card-title:hover { color: var(--brand); }
+.price { gap: 4px 10px; }
+.price .now { font-family: var(--serif); font-weight: 800; font-size: 1.75rem; line-height: 1; color: var(--ink); }
+.price .now.sale { color: var(--brand); }
+.price .was { font-size: .95rem; }
+.price .from { text-transform: uppercase; font-weight: 700; letter-spacing: .04em; font-size: .72rem; }
+.pdp .price .now { font-size: 2.6rem; }
+
+/* Pie */
+.footer { background: #2a211b; }
+.footer h4 { font-size: 1.25rem; }
