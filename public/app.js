@@ -520,7 +520,7 @@ function mountProduct(slug) {
         <span class="card-type">${esc(p.type)}</span>
         <h1>${esc(p.name)}</h1>
         ${r ? `<a class="rating-link" href="#reviews" data-scroll="reviews">${stars(r.avg)} ${String(r.avg).replace('.', ',')} · ${r.count} opinión${r.count > 1 ? 'es' : ''}</a>` : ''}
-        <div class="price"><span class="now ${d ? 'sale' : ''}">${eur(base)}</span>${d ? `<span class="was">${eur(cmp)}</span><span class="badge" style="position:static">-${d}%</span>` : ''}</div>
+        <div class="price"><span class="now ${d ? 'sale' : ''}">${eur(base)}</span>${d ? `<span class="was">${eur(cmp)}</span><span class="badge" style="position:static">-${d}%</span>` : ''}<small class="vat">IVA incluido</small></div>
         ${p.stock <= 0 ? '<p class="stock out">Agotado temporalmente</p>' : lowStock(p) ? `<p class="stock low">Quedan ${p.stock} unidades</p>` : '<p class="stock ok">En stock</p>'}
         ${sold >= 3 ? `<p class="muted small">${sold} vendidos este mes</p>` : ''}
         ${p.sizes?.length ? `<div class="field"><span class="label">Medida: ${esc(st.size)}</span><div class="chips">${p.sizes.map((x) => `<button class="chip ${x.label === st.size ? 'on' : ''}" data-size="${esc(x.label)}">${esc(x.label)} <small>${eur(x.price)}</small></button>`).join('')}</div></div>` : ''}
@@ -680,7 +680,7 @@ function mountCheckout() {
       ${disc ? `<div class="row ok-text"><span>Descuento (${esc(coupon.code)})</span><span>−${eur(disc)}</span></div>` : ''}
       <div class="row"><span>Envío</span><span>${std.status === 'ok' ? (ship ? eur(ship) : 'Gratis') : '—'}</span></div>
       ${fee ? `<div class="row"><span>Recargo pago al recibir</span><span>${eur(fee)}</span></div>` : ''}
-      <div class="row total"><span>Total</span><span>${eur(total)}</span></div>`;
+      <div class="row total"><span>Total <small class="muted">(IVA incluido)</small></span><span>${eur(total)}</span></div>`;
     $('#coBtn').textContent = `Confirmar pedido · ${eur(total)}`;
     $('#coBtn').disabled = !!blocked;
   };

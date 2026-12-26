@@ -861,3 +861,4 @@ em.it, .it { font-family: var(--it); font-style: italic; font-weight: 500; lette
 .home-rows .link-more { color: var(--ink); border-bottom: 1px solid var(--gold); text-decoration: none; padding-bottom: 4px; font-size: .88rem; }
 .cta-band { border-radius: 0; margin: 0; }
 @media (max-width: 760px) { .mstrip span + span::before { display: none; } .mstrip .wrap { gap: 8px 22px; } }
+.vat { flex-basis: 100%; font-size: .8rem; color: var(--muted); }
