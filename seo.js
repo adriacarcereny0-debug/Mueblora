@@ -90,7 +90,7 @@ function pageFor(db, pathname, base) {
     const faqs = (s.faqs || []).filter((f) => f.q && f.a);
     return {
       title: s.seoTitle || `${shop} · Canapés abatibles, colchones y sofás con pago al recibir`,
-      desc: s.seoDescription || clip(`Tienda de muebles y descanso: canapés abatibles de madera, colchones, packs, sofás y muebles de dormitorio y salón. ${payNote}, ${ship}.`),
+      desc: s.seoDescription || clip(`Tienda de muebles y descanso: canapés abatibles, colchones, sofás, armarios y muebles auxiliares. ${payNote}, ${ship}.`),
       canonical: '/', type: 'website',
       ld: [storeLd(s, base), { '@context': 'https://schema.org', '@type': 'WebSite', name: shop, url: base + '/', potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: base + '/buscar/{search_term_string}' }, 'query-input': 'required name=search_term_string' } },
         ...(faqs.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }] : [])],
@@ -215,7 +215,7 @@ function render(db, req) {
   ].filter(Boolean).join('\n  ');
   const { cats, pages } = visible(db);
   const nav = cats.map((c) => `<a href="/c/${esc(c.slug)}">${esc(c.name)}</a>`).join('');
-  const footer = `<div class="wrap"><nav aria-label="Pie de página"><ul class="seo-links">${cats.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}<li><a href="/blog">Blog y guías</a></li>${pages.filter((p) => p.footer).map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></nav>
+  const footer = `<div class="wrap"><nav aria-label="Pie de página"><ul class="seo-links">${cats.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}${pages.some((p) => p.kind === 'blog') ? '<li><a href="/blog">Blog y guías</a></li>' : ''}${pages.filter((p) => p.footer).map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></nav>
     <p>${esc(shop)}${s.address ? ' · ' + esc(s.address) : ''}${s.phone ? ' · ' + esc(s.phone) : ''}</p></div>`;
   const html = TPL.replace('<!--HEAD-->', head).replace('<!--MAIN-->', pg.main).replace('<!--NAV-->', nav).replace('<!--FOOTER-->', footer);
   return { status, html };
@@ -229,7 +229,7 @@ function sitemap(db, req) {
     `<url><loc>${base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
     ...cats.map((c) => `<url><loc>${base}/c/${esc(c.slug)}</loc>${day(c.updatedAt)}<changefreq>daily</changefreq><priority>0.8</priority></url>`),
     ...prods.map((p) => `<url><loc>${base}/p/${esc(p.slug)}</loc>${day(p.updatedAt)}<changefreq>weekly</changefreq><priority>0.7</priority>${(p.images || []).slice(0, 5).map((u) => `<image:image><image:loc>${esc(absImg(base, u))}</image:loc><image:title>${esc(p.name)}</image:title></image:image>`).join('')}</url>`),
-    `<url><loc>${base}/blog</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>`,
+    ...(pages.some((p) => p.kind === 'blog') ? [`<url><loc>${base}/blog</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>`] : []),
     ...pages.map((p) => `<url><loc>${base}/pagina/${esc(p.slug)}</loc>${day(p.updatedAt || p.createdAt)}<priority>${p.kind === 'blog' ? '0.6' : '0.3'}</priority></url>`)
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`;

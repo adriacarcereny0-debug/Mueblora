@@ -111,7 +111,7 @@ function renderCart() {
   $('#cartCount').textContent = lines.reduce((a, l) => a + l.qty, 0);
   const body = $('#cartBody');
   if (!lines.length) {
-    body.innerHTML = `<div class="empty"><p>Tu carrito está vacío.</p><a class="btn" href="/c/packs" data-close>Ver packs</a></div>`;
+    body.innerHTML = `<div class="empty"><p>Tu carrito está vacío.</p><a class="btn" href="/c/ofertas" data-close>Ver ofertas</a></div>`;
     return;
   }
   const total = cartTotal();
@@ -296,7 +296,7 @@ function home() {
   </div></section>` : ''}
 
   ${offerCards ? `<section class="mblock alt"><div class="wrap">
-    <div class="mhead"><div><span class="kicker">Ofertas para tu hogar</span><h2>Ofertas destacadas</h2></div><p>Packs completos a precio cerrado</p></div>
+    <div class="mhead"><div><span class="kicker">Ofertas para tu hogar</span><h2>Ofertas destacadas</h2></div><p>Los mayores descuentos del catálogo</p></div>
     <div class="offer-grid">${offerCards}</div>
     <div class="center-cta"><a class="btn outline" href="/c/ofertas">Ver todas las ofertas</a></div>
   </div></section>` : ''}
@@ -816,7 +816,7 @@ function chrome() {
     <div class="footer-grid">
       <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Efectivo o tarjeta al recibir</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
-      <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li><li><a href="/blog">Blog y guías</a></li>${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
+      <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li>${S.pages.some((p) => p.kind === 'blog') ? '<li><a href="/blog">Blog y guías</a></li>' : ''}${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>
     </div>
     <div class="footer-bottom"><span>© ${new Date().getFullYear()} ${esc(s.storeName)}. Todos los derechos reservados.</span><span>${footPages.filter((p) => /privacidad|aviso|terminos/.test(p.slug)).map((p) => `<a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a>`).join(' · ')}</span></div>
@@ -891,7 +891,7 @@ function setMeta(title, desc, canonical, noindex) {
 function metaFor(r, a) {
   const s = S.settings, shop = s.storeName;
   const pay = 'Pago al recibir: efectivo, tarjeta o Bizum.';
-  if (!r) return setMeta(s.seoTitle || `${shop} · Canapés abatibles, colchones y sofás con pago al recibir`, s.seoDescription || `Canapés abatibles, colchones, packs, sofás y muebles. ${pay}`, '/');
+  if (!r) return setMeta(s.seoTitle || `${shop} · Canapés abatibles, colchones y sofás con pago al recibir`, s.seoDescription || `Canapés abatibles, colchones, sofás, armarios y muebles auxiliares. ${pay}`, '/');
   if (r === 'c') { const c = S.categories.find((x) => x.slug === a); if (c) { const ps = inCat(c.id); const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0; return setMeta(c.seoTitle || `${c.name}${ps.length ? ` desde ${eur(min)}` : ''} | ${shop}`, c.seoDescription || `${c.name}: ${c.description} ${ps.length} modelos. ${pay}`, '/c/' + c.slug); } }
   if (r === 'p') { const p = S.products.find((x) => x.slug === a); if (p) return setMeta(p.seoTitle || (`${p.name} | ${shop}`.length <= 48 ? `${p.name} desde ${eur(p.price)} | ${shop}` : `${p.name} | ${shop}`), p.seoDescription || `${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}. ${p.description} ${pay}`, '/p/' + p.slug); }
   if (r === 'blog') return setMeta(`Blog y guías de compra | ${shop}`, `Guías para elegir colchón, canapé, sofá y muebles de ${shop}.`, '/blog');
