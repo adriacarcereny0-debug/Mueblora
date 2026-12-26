@@ -5,7 +5,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (n) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n || 0);
 const fdate = (d) => new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 const STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
-const PAY = { contrareembolso: 'Pago al recibir (efectivo o tarjeta)', bizum: 'Bizum', transferencia: 'Transferencia' };
+const PAY = { contrareembolso: 'Pago al recibir (efectivo o tarjeta)', bizum: 'Bizum', transferencia: 'Transferencia', stripe: 'Tarjeta online (Stripe)' };
+const payLabel = (o) => (PAY[o.payment] || o.payment) + (o.payment === 'stripe' ? (o.paymentStatus === 'pagado' ? ' · ✅ PAGADO' : ' · ⏳ sin pagar') : '');
 
 let D = { products: [], categories: [], orders: [], settings: {} };
 
@@ -113,7 +114,7 @@ function orders(el) {
     const list = D.orders.filter((o) => (!s || o.status === s) && (!q || `${o.id} ${o.customer.name} ${o.customer.phone}`.toLowerCase().includes(q)));
     $('#otb').innerHTML = list.length ? list.map((o) => `<tr>
       <td><strong>${o.id}</strong></td><td>${fdate(o.createdAt)}</td><td>${esc(o.customer.name)}</td><td>${esc(o.customer.phone)}</td>
-      <td><strong>${eur(o.total)}</strong></td><td>${PAY[o.payment] || o.payment}</td>
+      <td><strong>${eur(o.total)}</strong></td><td>${payLabel(o)}</td>
       <td><span class="tag ${o.status.replace(' ', '-')}">${o.status}</span></td>
       <td class="actions"><button class="btn sm" data-open="${o.id}">Ver</button></td></tr>`).join('') : '<tr><td colspan="8" class="empty">No hay pedidos.</td></tr>';
     $$('[data-open]').forEach((b) => (b.onclick = () => orderModal(b.dataset.open)));
@@ -138,7 +139,7 @@ function orderModal(id) {
         </dl></div>
         <div><h3>Pedido</h3><dl class="kv">
           <dt>Fecha</dt><dd>${fdate(o.createdAt)}</dd>
-          <dt>Pago</dt><dd>${PAY[o.payment] || o.payment}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.bizumPhone || D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
+          <dt>Pago</dt><dd>${payLabel(o)}${o.payment === 'stripe' && o.paymentStatus !== 'pagado' ? '<br><small class="muted">El cliente abrió el pago con tarjeta pero no lo ha completado. No lo envíes hasta que salga como PAGADO, o llámale.</small>' : ''}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.bizumPhone || D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
           <dt>Envío</dt><dd>${esc(o.shippingMethod || '—')}${o.eta ? ` · ${esc(o.eta)}` : ''}</dd>
           ${o.assembly ? '<dt>Montaje</dt><dd>Sí</dd>' : ''}
           <dt>Notas</dt><dd>${esc(o.notes) || '—'}</dd>
@@ -525,6 +526,13 @@ function settings(el) {
       <label class="check"><input type="checkbox" name="payCod" ${s.payCod !== false ? 'checked' : ''}> Aceptar pago al recibir (efectivo o tarjeta)</label>
       <label class="check"><input type="checkbox" name="payBizum" ${s.payBizum !== false ? 'checked' : ''}> Aceptar Bizum</label>
       <label>Recargo por contra reembolso (€, 0 = sin recargo)<input name="codFee" type="number" step="0.01" min="0" value="${s.codFee ?? 0}"></label>
+    </div>
+    <h3 style="margin-top:18px">Tarjeta online (Stripe)</h3>
+    <p class="muted">Estado: ${D._stripe?.key ? `clave guardada (${D._stripe.mode === 'test' ? 'modo PRUEBAS' : 'modo real'})` : 'sin clave'} · aviso automático (webhook): ${D._stripe?.webhook ? 'configurado' : 'sin configurar (opcional)'} · ${D._stripe?.ready ? '<strong>activo en la tienda</strong>' : 'no visible en la tienda'}</p>
+    <div class="grid2">
+      <label class="check full"><input type="checkbox" name="payStripe" ${s.payStripe === true ? 'checked' : ''}> Aceptar pago online con tarjeta (Stripe)</label>
+      <label>Clave secreta de Stripe <small class="muted">(Stripe → Desarrolladores → Claves de API → "Clave secreta", empieza por sk_live_)</small><input name="stripeSecretKey" type="password" autocomplete="off" placeholder="${D._stripe?.key ? '•••••• guardada (escribe una nueva para cambiarla, o - para borrarla)' : 'sk_live_…'}"></label>
+      <label>Secreto del webhook <small class="muted">(opcional, empieza por whsec_; URL del webhook: ${esc(location.origin)}/api/stripe/webhook, evento checkout.session.completed)</small><input name="stripeWebhookSecret" type="password" autocomplete="off" placeholder="${D._stripe?.webhook ? '•••••• guardado' : 'whsec_…'}"></label>
     </div></div>
 
     <div class="card"><h2>Devoluciones, garantía y textos de la ficha</h2><div class="grid2">
@@ -577,6 +585,7 @@ function settings(el) {
     d.trustStrip = lines(d.trustStrip); d.popularSearches = lines(d.popularSearches);
     d.payCod = e.target.elements.payCod.checked;
     d.payBizum = e.target.elements.payBizum.checked;
+    d.payStripe = e.target.elements.payStripe.checked;
     d.maintenance = e.target.elements.maintenance.checked;
     d.productPerks = lines(d.productPerks);
     d.shippingZones = st.zones;

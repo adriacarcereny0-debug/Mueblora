@@ -109,6 +109,61 @@ function limit(name, max, minutes) {
     next();
   };
 }
+// ---------- Stripe (pago online con tarjeta) ----------
+// La clave secreta se guarda en el panel (solo escritura) o en la variable STRIPE_SECRET_KEY.
+const STRIPE_API = process.env.STRIPE_API_BASE || 'https://api.stripe.com';
+const stripeKey = () => process.env.STRIPE_SECRET_KEY || db.settings.stripeSecretKey || '';
+const stripeHookSecret = () => process.env.STRIPE_WEBHOOK_SECRET || db.settings.stripeWebhookSecret || '';
+const stripeReady = () => db.settings.payStripe === true && /^(sk|rk)_(live|test)_/.test(stripeKey());
+function formEncode(obj, prefix = '', out = []) {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (v && typeof v === 'object') formEncode(v, key, out);
+    else if (v !== undefined && v !== null) out.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(v)));
+  }
+  return out.join('&');
+}
+async function stripeCall(method, path, body) {
+  const r = await fetch(STRIPE_API + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + stripeKey(), 'Content-Type': 'application/x-www-form-urlencoded', 'Stripe-Version': '2024-06-20' },
+    body: body ? formEncode(body) : undefined,
+    signal: AbortSignal.timeout(10000)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || 'Error de Stripe ' + r.status);
+  return j;
+}
+// Marca el pedido como pagado (una sola vez) y lanza los avisos y la compra a Meta
+async function markStripePaid(order, session, req) {
+  if (order.paymentStatus === 'pagado') return;
+  if (session.payment_status !== 'paid' || session.amount_total !== Math.round(order.total * 100) || session.client_reference_id !== order.id) return;
+  order.paymentStatus = 'pagado';
+  order.paidAt = new Date().toISOString();
+  order.stripePaymentIntent = String(session.payment_intent || '').slice(0, 80);
+  await saveDb();
+  try { if ((await notify.notifyOrder('nuevo', order, db.settings, baseUrl(req))).length) await saveDb(); } catch (e) { console.error(e); }
+  try { await require('./meta').purchase(order, db.settings, req, seo.baseUrl(req, db.settings)); } catch (e) { console.error(e); }
+}
+// Aviso de Stripe (webhook): necesita el cuerpo sin procesar para comprobar la firma
+app.post('/api/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+  const secret = stripeHookSecret();
+  if (!secret) return res.status(400).send('Webhook no configurado');
+  const sig = String(req.headers['stripe-signature'] || '');
+  const t = (sig.match(/(?:^|,)t=(\d+)/) || [])[1];
+  const v1s = [...sig.matchAll(/(?:^|,)v1=([0-9a-f]+)/g)].map((m) => m[1]);
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+  const expected = t ? crypto.createHmac('sha256', secret).update(t + '.' + raw.toString('utf8')).digest('hex') : '';
+  const okSig = expected && v1s.some((v) => v.length === expected.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(expected)));
+  if (!okSig || Math.abs(Date.now() / 1000 - Number(t)) > 600) return res.status(400).send('Firma no válida');
+  let ev; try { ev = JSON.parse(raw.toString('utf8')); } catch { return res.status(400).send('JSON no válido'); }
+  if (ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded') {
+    const s = ev.data?.object || {};
+    const order = db.orders.find((o) => o.id === s.client_reference_id && o.stripeSession === s.id);
+    if (order) await markStripePaid(order, s, req);
+  }
+  res.json({ received: true });
+});
 app.use('/api/admin', express.json({ limit: '5mb' }));
 app.use(express.json({ limit: '100kb' }));
 app.post('/api/orders', limit('orders', 8, 15));
@@ -116,6 +171,7 @@ app.post('/api/reviews', limit('reviews', 5, 15));
 app.post('/api/subscribe', limit('subscribe', 5, 15));
 app.post('/api/coupon', limit('coupon', 20, 15));
 app.get('/api/orders/track', limit('track', 15, 15));
+app.get('/api/orders/:id/stripe', limit('stripecheck', 30, 15));
 app.use('/api/admin', (req, res, next) => (req.path === '/login' ? next() : limit('admin', 600, 15)(req, res, next)));
 app.get('/uploads/:id', async (req, res, next) => {
   try {
@@ -177,8 +233,8 @@ function soldThisMonth() {
   for (const o of db.orders) if (o.status !== 'cancelado' && o.createdAt.startsWith(month)) for (const i of o.items) m[i.productId] = (m[i.productId] || 0) + i.qty;
   return m;
 }
-const PRIVATE_SETTINGS = ['ownerNotifyEmail', 'ownerNotifySms', 'metaCapiToken', 'metaTestCode'];
-const publicSettings = () => Object.fromEntries(Object.entries(db.settings).filter(([k]) => !PRIVATE_SETTINGS.includes(k)));
+const PRIVATE_SETTINGS = ['ownerNotifyEmail', 'ownerNotifySms', 'metaCapiToken', 'metaTestCode', 'stripeSecretKey', 'stripeWebhookSecret'];
+const publicSettings = () => ({ ...Object.fromEntries(Object.entries(db.settings).filter(([k]) => !PRIVATE_SETTINGS.includes(k))), payStripe: stripeReady() });
 
 app.get('/api/store', async (req, res) => {
   const all = approved();
@@ -261,7 +317,7 @@ app.get('/api/orders/track', async (req, res) => {
 });
 
 const Shipping = require('./public/shipping.js');
-const payEnabled = (s, m) => (m === 'bizum' ? s.payBizum !== false : s.payCod !== false);
+const payEnabled = (s, m) => (m === 'stripe' ? stripeReady() : m === 'bizum' ? s.payBizum !== false : s.payCod !== false);
 
 app.post('/api/orders', async (req, res) => {
   const b = req.body || {};
@@ -276,7 +332,7 @@ app.post('/api/orders', async (req, res) => {
     if (q.status === 'no') return res.status(400).json({ error: `De momento no enviamos a ${province}` });
     if (q.status === 'consultar') return res.status(400).json({ error: `Para enviar a ${province} escríbenos por WhatsApp y te decimos el precio del envío` });
   }
-  const payment = ['contrareembolso', 'bizum'].includes(b.payment) ? b.payment : (db.settings.payCod !== false ? 'contrareembolso' : 'bizum');
+  const payment = ['contrareembolso', 'bizum', 'stripe'].includes(b.payment) ? b.payment : (db.settings.payCod !== false ? 'contrareembolso' : 'bizum');
   if (!payEnabled(db.settings, payment)) return res.status(400).json({ error: 'Esa forma de pago no está disponible' });
 
   const items = [];
@@ -318,11 +374,40 @@ app.post('/api/orders', async (req, res) => {
     shippingMethod: ship.label, shipping: ship.cost, paymentFee,
     total: Math.round((subtotal - discount + ship.cost + paymentFee) * 100) / 100,
     eta: q.eta || '', assembly: q.method === 'montaje',
-    payment, notes: str(b.notes, 1000), adminNotes: ''
+    payment, notes: str(b.notes, 1000), adminNotes: '',
+    ...(payment === 'stripe' ? { paymentStatus: 'pendiente' } : {})
   };
   for (const i of items) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = Math.max(0, (p.stock || 0) - i.qty); }
   if (str(b.newsletter) && /^[^\s@]+@[^\s@]+$/.test(order.customer.email) && !db.subscribers.some((s) => s.email === order.customer.email.toLowerCase())) {
     db.subscribers.unshift({ email: order.customer.email.toLowerCase(), createdAt: order.createdAt });
+  }
+  if (payment === 'stripe') {
+    // Pago online: se crea la página de pago de Stripe; los avisos salen cuando Stripe confirma el cobro
+    const base = seo.baseUrl(req, db.settings);
+    let session;
+    try {
+      session = await stripeCall('POST', '/v1/checkout/sessions', {
+        mode: 'payment', locale: 'es', client_reference_id: order.id,
+        customer_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customer.email) ? order.customer.email : undefined,
+        line_items: { 0: { quantity: 1, price_data: { currency: 'eur', unit_amount: Math.round(order.total * 100),
+          product_data: { name: `Pedido ${order.id} · ${db.settings.storeName || 'Moblervia'}`, description: items.map((i) => `${i.qty}× ${i.name}${i.size ? ' ' + i.size : ''}`).join(', ').slice(0, 480) } } } },
+        payment_method_types: { 0: 'card' },
+        metadata: { order_id: order.id },
+        payment_intent_data: { metadata: { order_id: order.id }, description: `Pedido ${order.id}` },
+        success_url: `${base}/ok/${order.id}/stripe?s={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${base}/checkout?cancelado=${order.id}`,
+        expires_at: Math.floor(Date.now() / 1000) + 3600
+      });
+    } catch (e) {
+      console.error('Stripe', e.message);
+      for (const i of items) { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock = (p.stock || 0) + i.qty; }
+      if (couponCode) { const cp = db.coupons.find((x) => x.code === couponCode); if (cp) cp.uses = Math.max(0, (cp.uses || 1) - 1); }
+      return res.status(502).json({ error: 'No hemos podido abrir el pago con tarjeta. Prueba otra vez o elige pagar al recibir.' });
+    }
+    order.stripeSession = session.id;
+    db.orders.unshift(order);
+    await saveDb();
+    return res.json({ ok: true, id: order.id, total: order.total, redirect: session.url });
   }
   db.orders.unshift(order);
   await saveDb();
@@ -331,6 +416,16 @@ app.post('/api/orders', async (req, res) => {
   // Compra a Meta por el servidor (cuenta aunque el navegador bloquee el píxel)
   try { await require('./meta').purchase(order, db.settings, req, seo.baseUrl(req, db.settings)); } catch (e) { console.error(e); }
   res.json({ ok: true, id: order.id, total: order.total });
+});
+
+app.get('/api/orders/:id/stripe', async (req, res) => {
+  const order = db.orders.find((o) => o.id === str(req.params.id, 20).toUpperCase() && o.payment === 'stripe');
+  const sid = str(req.query.s, 200);
+  if (!order || !sid || sid !== order.stripeSession) return res.status(404).json({ error: 'Pedido no encontrado' });
+  if (order.paymentStatus !== 'pagado') {
+    try { await markStripePaid(order, await stripeCall('GET', '/v1/checkout/sessions/' + encodeURIComponent(sid)), req); } catch (e) { console.error('Stripe', e.message); }
+  }
+  res.json({ id: order.id, total: order.total, paid: order.paymentStatus === 'pagado' });
 });
 
 const notify = require('./notify');
@@ -361,7 +456,7 @@ app.post('/api/admin/logout', async (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ user: req.admin.u, storage: store.kind, persistent: store.persistent, notify: notify.status() }));
-app.get('/api/admin/data', requireAdmin, (req, res) => res.json({ ...db, _storage: { kind: store.kind, persistent: store.persistent }, _notify: notify.status() }));
+app.get('/api/admin/data', requireAdmin, (req, res) => res.json({ ...db, settings: { ...db.settings, stripeSecretKey: '', stripeWebhookSecret: '' }, _stripe: { key: !!stripeKey(), mode: stripeKey().includes('_test_') ? 'test' : 'live', webhook: !!stripeHookSecret(), ready: stripeReady() }, _storage: { kind: store.kind, persistent: store.persistent }, _notify: notify.status() }));
 
 // Productos
 function cleanProduct(b, existing = {}) {
@@ -502,10 +597,24 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode', 'maintenanceText']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
+  // Claves de Stripe: solo escritura; vacío = se mantiene la guardada, "-" = se borra
+  if (b.stripeSecretKey !== undefined && str(b.stripeSecretKey)) {
+    const v = str(b.stripeSecretKey, 300);
+    if (v === '-') s.stripeSecretKey = '';
+    else if (/^(sk|rk)_(live|test)_[A-Za-z0-9]+$/.test(v)) s.stripeSecretKey = v;
+    else return res.status(400).json({ error: 'La clave secreta de Stripe debe empezar por sk_live_ (o sk_test_ para pruebas)' });
+  }
+  if (b.stripeWebhookSecret !== undefined && str(b.stripeWebhookSecret)) {
+    const v = str(b.stripeWebhookSecret, 300);
+    if (v === '-') s.stripeWebhookSecret = '';
+    else if (/^whsec_[A-Za-z0-9]+$/.test(v)) s.stripeWebhookSecret = v;
+    else return res.status(400).json({ error: 'El secreto del webhook de Stripe debe empezar por whsec_' });
+  }
   for (const k of ['giftThreshold', 'giftAmount', 'freeShippingFrom', 'standardShippingCost', 'expressShippingCost', 'lowStockThreshold', 'codFee']) if (b[k] !== undefined) s[k] = num(b[k]);
   if (b.expressEnabled !== undefined) s.expressEnabled = !!b.expressEnabled;
-  for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum', 'maintenance']) if (b[k] !== undefined) s[k] = !!b[k];
-  if (s.payCod === false && s.payBizum === false) return res.status(400).json({ error: 'Deja al menos una forma de pago activada' });
+  for (const k of ['notifyEmail', 'notifySms', 'payCod', 'payBizum', 'payStripe', 'maintenance']) if (b[k] !== undefined) s[k] = !!b[k];
+  if (s.payStripe === true && !/^(sk|rk)_(live|test)_/.test(process.env.STRIPE_SECRET_KEY || s.stripeSecretKey || '')) return res.status(400).json({ error: 'Para activar Stripe, pega primero tu clave secreta de Stripe' });
+  if (s.payCod === false && s.payBizum === false && s.payStripe !== true) return res.status(400).json({ error: 'Deja al menos una forma de pago activada' });
   if (Array.isArray(b.productPerks)) s.productPerks = b.productPerks.map((x) => str(x, 140)).filter(Boolean).slice(0, 8);
   if (Array.isArray(b.shippingZones)) {
     const taken = new Set();
@@ -531,7 +640,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   if (Array.isArray(b.faqs)) s.faqs = b.faqs.map((x) => ({ q: str(x.q, 300), a: str(x.a, 3000) })).filter((x) => x.q);
   db.settings = s;
   await saveDb();
-  res.json(s);
+  res.json({ ...s, stripeSecretKey: '', stripeWebhookSecret: '' });
 });
 
 // Subida de imágenes

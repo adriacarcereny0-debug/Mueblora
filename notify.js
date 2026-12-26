@@ -56,7 +56,9 @@ async function sendSms(to, body) {
   }
 }
 
-const payText = (o, s) => o.payment === 'bizum'
+const payText = (o, s) => o.payment === 'stripe'
+  ? `Pagado con tarjeta online (${eur(o.total)}).`
+  : o.payment === 'bizum'
   ? (s.bizumPhone ? `Pago por Bizum: envía ${eur(o.total)} al ${s.bizumPhone} indicando el pedido ${o.id}.` : 'Pago por Bizum: te enviaremos el número para hacer el Bizum.')
   : `Pago contra reembolso: pagas ${eur(o.total)} al recibir el pedido, en efectivo o con tarjeta.`;
 
@@ -138,7 +140,7 @@ async function notifyOrder(event, o, s, base) {
   }
   // Aviso a la tienda de pedido nuevo
   if (event === 'nuevo') {
-    const subj = `Nuevo pedido ${o.id} · ${eur(o.total)} · ${o.payment === 'bizum' ? 'Bizum' : 'Pago al recibir'}`;
+    const subj = `Nuevo pedido ${o.id} · ${eur(o.total)} · ${o.payment === 'stripe' ? 'PAGADO con tarjeta online' : o.payment === 'bizum' ? 'Bizum' : 'Pago al recibir'}`;
     const body = [`Pedido ${o.id} de ${o.customer.name} (${o.customer.phone}${o.customer.email ? ', ' + o.customer.email : ''})`, '',
       ...o.items.map((i) => `${i.qty} x ${i.name} ${[i.size, i.finish].filter(Boolean).join(' ')}${i.extras?.length ? ' + ' + i.extras.map((e) => e.name).join(', ') : ''}`), '',
       `Total: ${eur(o.total)} · Envío: ${o.shippingMethod || ''}`,
@@ -147,7 +149,7 @@ async function notifyOrder(event, o, s, base) {
     const oe = s.ownerNotifyEmail || '';
     if (cfg.email && validEmail(oe)) jobs.push(['email-tienda', oe, () => sendEmail(oe, subj, body, undefined, s.storeName)]);
     const op = normPhone(s.ownerNotifySms);
-    if (cfg.sms && op) jobs.push(['sms-tienda', op, () => sendSms(op, `${s.storeName || 'Tienda'}: nuevo pedido ${o.id} de ${o.customer.name}, ${eur(o.total)} (${o.payment === 'bizum' ? 'Bizum' : 'reembolso'}).`)]);
+    if (cfg.sms && op) jobs.push(['sms-tienda', op, () => sendSms(op, `${s.storeName || 'Tienda'}: nuevo pedido ${o.id} de ${o.customer.name}, ${eur(o.total)} (${o.payment === 'stripe' ? 'pagado con tarjeta' : o.payment === 'bizum' ? 'Bizum' : 'reembolso'}).`)]);
   }
   if (!jobs.length) return [];
   const results = await Promise.all(jobs.map(async ([channel, to, fn]) => {

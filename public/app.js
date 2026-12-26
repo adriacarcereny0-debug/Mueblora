@@ -617,9 +617,11 @@ function checkout() {
   if (!lines.length) return `<div class="wrap empty"><h2>Tu carrito está vacío</h2><a class="btn" href="/">Seguir comprando</a></div>`;
   const s = S.settings;
   const prov = hasZones() ? Shipping.PROVINCES.map((name) => ({ name, st: Shipping.quote(s, name, 0).status })) : [];
-  const cod = s.payCod !== false, biz = s.payBizum !== false;
+  const cod = s.payCod !== false, biz = s.payBizum !== false, card = s.payStripe === true;
+  const cancelled = new URLSearchParams(location.search).get('cancelado');
   return `<div class="wrap checkout">
     <form id="coForm" class="panel" novalidate>
+      ${cancelled ? '<p class="panel" role="status">Has cancelado el pago con tarjeta: no se te ha cobrado nada. Tu carrito sigue aquí; puedes volver a intentarlo o elegir pagar al recibir.</p>' : ''}
       <h2>Datos de entrega</h2>
       <div class="form-grid">
         <div class="field full"><label for="f_name">Nombre y apellidos *</label><input id="f_name" name="name" required autocomplete="name"></div>
@@ -634,7 +636,8 @@ function checkout() {
       <div id="shipOpts"></div>
       <h3>Forma de pago</h3>
       ${cod ? `<label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Pago al recibir (efectivo o tarjeta)${s.codFee > 0 ? ` · +${eur(s.codFee)}` : ''}</strong><small>Pagas al repartidor cuando llega tu pedido, en efectivo o con tarjeta.${s.codFee > 0 ? ` Tiene un recargo de ${eur(s.codFee)}.` : ''}</small></span></label>` : ''}
-      ${biz ? `<label class="radio-card"><input type="radio" name="payment" value="bizum" ${cod ? '' : 'checked'}><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>` : ''}
+      ${card ? `<label class="radio-card"><input type="radio" name="payment" value="stripe" ${cod ? '' : 'checked'}><span><strong>Tarjeta online (pago seguro)</strong><small>Pagas ahora con tarjeta, Apple Pay o Google Pay en la página segura de Stripe. No guardamos los datos de tu tarjeta.</small></span></label>` : ''}
+      ${biz ? `<label class="radio-card"><input type="radio" name="payment" value="bizum" ${cod || card ? '' : 'checked'}><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>` : ''}
       <div class="field"><label for="f_notes">Notas para la entrega</label><textarea id="f_notes" name="notes" rows="3" placeholder="Piso, horario preferido…"></textarea></div>
       <label class="check"><input type="checkbox" name="newsletter" value="1"> Quiero recibir ofertas por email</label>
       <div class="error" id="coError" role="alert"></div>
@@ -719,15 +722,42 @@ function mountCheckout() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'No se pudo crear el pedido');
       const bought = cartLines();
+      if (j.redirect) {
+        // Pago con tarjeta: el carrito se vacía cuando Stripe confirma el pago
+        try { sessionStorage.setItem('mb_paying', JSON.stringify({ id: j.id, total: j.total, lines: bought.map((l) => ({ id: l.productId, quantity: l.qty })) })); } catch {}
+        location.href = j.redirect;
+        return;
+      }
       px('Purchase', { value: j.total, content_type: 'product', content_ids: bought.map((l) => l.productId), contents: bought.map((l) => ({ id: l.productId, quantity: l.qty })), num_items: bought.reduce((a, l) => a + l.qty, 0) }, { eventID: j.id });
       cart = []; saveCart();
       go(`/ok/${j.id}/${d.payment}`);
     } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
   };
 }
+function mountStripeOk(id) {
+  const sid = new URLSearchParams(location.search).get('s') || '';
+  const box = $('#payState');
+  let tries = 0;
+  const check = async () => {
+    try {
+      const r = await fetch(`/api/orders/${encodeURIComponent(id)}/stripe?s=${encodeURIComponent(sid)}`);
+      const j = await r.json();
+      if (r.ok && j.paid) {
+        box.innerHTML = `<p class="panel"><strong>Pago con tarjeta confirmado</strong> (${eur(j.total)}). ¡Gracias!</p>`;
+        let info = null; try { info = JSON.parse(sessionStorage.getItem('mb_paying') || 'null'); sessionStorage.removeItem('mb_paying'); } catch {}
+        cart = []; saveCart();
+        if (info && info.id === id) px('Purchase', { value: j.total, content_type: 'product', content_ids: info.lines.map((l) => l.id), contents: info.lines, num_items: info.lines.reduce((a, l) => a + l.quantity, 0) }, { eventID: id });
+        return;
+      }
+      if (++tries < 6) return setTimeout(check, 2500);
+      box.innerHTML = '<p class="panel">Todavía no hemos recibido la confirmación del pago. Si te han cobrado, no te preocupes: lo verás confirmado en unos minutos. Si tienes dudas, escríbenos por WhatsApp.</p>';
+    } catch { box.innerHTML = '<p class="panel">No hemos podido comprobar el pago ahora mismo. Escríbenos por WhatsApp y lo revisamos.</p>'; }
+  };
+  check();
+}
 const success = (id, pay) => `<div class="success"><h1>Pedido recibido</h1>
   <p>Tu número de pedido es <strong>${esc(id)}</strong>. Te llamaremos en breve para confirmar la entrega${S.notify?.email || S.notify?.sms ? ` y te avisaremos por ${[S.notify.email && 'email', S.notify.sms && 'SMS'].filter(Boolean).join(' y ')} de cada cambio` : ''}.</p>
-  ${pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: ${S.settings.bizumPhone ? `envía el importe al <strong>${esc(S.settings.bizumPhone)}</strong>` : 'te enviaremos el número al que hacer el pago'}, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás al recibir el pedido, en efectivo o con tarjeta.</p>'}
+  ${pay === 'stripe' ? '<div id="payState"><p class="muted">Comprobando el pago con tarjeta…</p></div>' : pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: ${S.settings.bizumPhone ? `envía el importe al <strong>${esc(S.settings.bizumPhone)}</strong>` : 'te enviaremos el número al que hacer el pago'}, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás al recibir el pedido, en efectivo o con tarjeta.</p>'}
   <div class="hero-actions" style="justify-content:center"><a class="btn" href="/seguimiento/${esc(id)}">Ver estado del pedido</a><a class="btn wa" target="_blank" rel="noopener" href="${wa('Hola, acabo de hacer el pedido ' + id)}">Avisar por WhatsApp</a></div></div>`;
 
 /* ---------- Seguimiento ---------- */
@@ -814,7 +844,7 @@ function chrome() {
   const footPages = S.pages.filter((p) => p.footer);
   $('#footer').innerHTML = `<div class="wrap">
     <div class="footer-grid">
-      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Efectivo o tarjeta al recibir</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
+      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Efectivo o tarjeta al recibir</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}${s.payStripe === true ? '<span>Tarjeta online</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li>${S.pages.some((p) => p.kind === 'blog') ? '<li><a href="/blog">Blog y guías</a></li>' : ''}${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>
@@ -843,7 +873,7 @@ function route() {
     const ls = cartLines();
     if (ls.length) px('InitiateCheckout', { content_ids: ls.map((l) => l.productId), content_type: 'product', value: Math.round(cartTotal() * 100) / 100, num_items: ls.reduce((a, l) => a + l.qty, 0) });
   }
-  else if (r === 'ok') main.innerHTML = success(a, b);
+  else if (r === 'ok') { main.innerHTML = success(a, b); if (b === 'stripe') mountStripeOk(a); }
   else if (r === 'seguimiento') { main.innerHTML = tracking(a); mountTracking(); }
   else if (r === 'blog') main.innerHTML = blogList();
   else if (r === 'pagina' || r === 'info') { main.innerHTML = pageView(a); mountPage(a); }
