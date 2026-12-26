@@ -254,106 +254,85 @@ function mountPromo() {
   }, { passive: true });
   restart();
 }
+const ARR = '<svg class="arr" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';
+// *texto* en los títulos de la portada → cursiva dorada
+const itx = (t) => esc(t).replace(/\*(.+?)\*/g, '<em>$1</em>');
 function home() {
   const s = S.settings;
   const rs = S.reviewsSummary || {};
-  const cats = S.categories.map((c) => {
-    const ps = inCat(c.id);
-    const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0;
-    const maxD = Math.max(0, ...ps.map(discount));
-    const pic = c.image || ps.find((p) => p.images?.length)?.images[0] || NOIMG_MINI;
-    return `<a class="cat-tile" href="/c/${esc(c.slug)}"><span class="cat-img"><img src="${esc(pic)}" alt="" loading="lazy">${maxD ? `<span class="badge">Hasta -${maxD}%</span>` : ''}</span><div><h3>${esc(c.name)}</h3><small>${ps.length} modelo${ps.length !== 1 ? 's' : ''}${ps.length ? ` · desde ${eur(min)}` : ''}</small></div></a>`;
+  const promises = s.promises || [];
+  // Mosaico: las categorías principales (sin packs ni ofertas), la primera en grande
+  const spaces = S.categories.filter((c) => !['packs', 'ofertas'].includes(c.slug) && inCat(c.id).length).slice(0, 5);
+  const tiles = spaces.map((c, i) => {
+    const pic = c.image || inCat(c.id).find((p) => p.images?.length)?.images[0] || NOIMG_MINI;
+    return `<a class="space-tile ${i ? '' : 'big'}" href="/c/${esc(c.slug)}"><img src="${esc(pic)}" alt="" loading="lazy"><div><small>${String(i + 1).padStart(2, '0')}</small><h3>${esc(c.name)}</h3><p>${esc(c.description || '')}</p></div>${ARR}</a>`;
   }).join('');
-  const best = S.products.filter((p) => p.bestseller || p.featured);
-  const packs = sortedCat('packs');
-  const blog = S.pages.filter((p) => p.kind === 'blog').slice(0, 3);
-  // Portada: las mejores ofertas reales del catálogo, con su foto y su precio
-  const promo = S.products.filter((p) => p.stock > 0 && discount(p) >= 10 && p.images?.length)
-    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || discount(b) - discount(a)).slice(0, 4);
-  const slides = promo.map((p, i) => `<div class="slide">
-      <img src="${esc(p.images[0])}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>
-      <div class="slide-box">
-        <span class="slide-kicker">${esc(catById(p.categoryId)?.name || 'Oferta')}</span>
-        <h2 class="slide-title">${esc(shortName(p.name))}</h2>
-        <div class="slide-prices">
-          <span class="slide-was">Antes <s>${eur(p.comparePrice)}</s></span>
-          <span class="slide-tag"><small>${p.sizes?.length > 1 ? 'Desde' : 'Ahora'}</small>${eur(p.price)}</span>
-        </div>
-        <a class="btn cta" href="/p/${esc(p.slug)}">Ver oferta</a>
-      </div>
-      <span class="slide-off">-${discount(p)}%</span>
-    </div>`).join('');
-  const payChips = [s.payCod !== false && '<span class="pay-chip"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg> Efectivo al recibir</span>',
-    s.payBizum !== false && '<span class="pay-chip bizum">bizum</span>'].filter(Boolean).join('');
+  // Ofertas destacadas: packs de más barato a más caro; si faltan, los mayores descuentos
+  let offers = sortedCat('packs').filter((p) => p.stock > 0).slice(0, 3);
+  if (offers.length < 3) offers = offers.concat(S.products.filter((p) => !offers.includes(p) && p.stock > 0 && discount(p) > 0).sort((a, b) => discount(b) - discount(a))).slice(0, 3);
+  const offerCards = offers.map((p) => `<a class="offer" href="/p/${esc(p.slug)}">
+      <span class="offer-img"><img src="${esc(img(p))}" alt="${esc(p.name)}" loading="lazy">${discount(p) ? `<span class="off">-${discount(p)}%</span>` : ''}</span>
+      <span class="kicker">${esc(p.type || catById(p.categoryId)?.name || '')}</span>
+      <h3>${esc(shortName(p.name))}</h3>
+      <span class="op">${p.sizes?.length > 1 ? '<small>desde</small>' : ''}<strong>${eur(p.price)}</strong>${discount(p) ? `<s>${eur(p.comparePrice)}</s>` : ''}</span>
+      <span class="link-u">Ver producto ${ARR}</span>
+    </a>`).join('');
+  const rows = spaces.slice(0, 4).map((c) => productRow(c.name, '', sortedCat(c.id), `/c/${c.slug}`)).join('');
   return `
-  ${slides ? `<section class="promo" aria-label="Ofertas destacadas"><div class="promo-track" id="promoTrack">${slides}</div>
-    ${promo.length > 1 ? `<div class="promo-dots" id="promoDots">${promo.map((_, i) => `<button aria-label="Oferta ${i + 1}" data-go="${i}" class="${i ? '' : 'on'}"></button>`).join('')}</div>` : ''}</section>` : ''}
-  ${payChips ? `<div class="paybar"><div class="wrap"><span>Paga como prefieras:</span>${payChips}</div></div>` : ''}
-  <section class="intro"><div class="wrap">
-    <h1>${hl(s.heroTitle)}</h1>
-    <p>${esc(s.heroSubtitle)}</p>
-    <div class="hero-actions"><a class="btn" href="${esc(lnk(s.heroCtaLink || '/c/packs'))}">${esc(s.heroCta || 'Ver productos')}</a><a class="btn outline" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Pregúntanos por WhatsApp</a></div>
-  </div></section>
-  <div class="trust-bar"><div class="wrap">
-    ${(s.promises || []).slice(0, 4).map((x) => `<div><strong>${esc(x.title)}</strong><span>${esc(x.text)}</span></div>`).join('')}
-  </div></div>
+  <section class="mhero">
+    ${s.heroImage ? `<img src="${esc(s.heroImage)}" alt="" fetchpriority="high">` : ''}
+    <div class="wrap">
+      <span class="kicker">Bienvenido a ${esc(s.storeName)}</span>
+      <h1>${itx(s.heroTitle)}</h1>
+      <p>${esc(s.heroSubtitle)}</p>
+      <a class="btn beige" href="${esc(lnk(s.heroCtaLink || '/c/ofertas'))}">${esc(s.heroCta || 'Ver ofertas')} ${ARR}</a>
+    </div>
+  </section>
+  ${promises.length > 1 ? `<div class="mstrip"><div class="wrap">${promises.slice(1, 4).map((x) => `<span>${esc(x.title)}</span>`).join('')}</div></div>` : ''}
 
-  <section class="block"><div class="wrap">
-    <div class="section-head"><div><h2>Categorías</h2></div></div>
-    <div class="cat-grid">${cats}</div>
-  </div></section>
-
-  ${productRow('Destacados', '', best, '/c/ofertas')}
-
-  ${packs.length ? `<section class="block alt"><div class="wrap">
-    <div class="section-head"><div><h2>Configura tu pack</h2><p>Elige pack, medida y acabado.</p></div></div>
-    <div class="config" id="config"></div>
+  ${tiles ? `<section class="mblock"><div class="wrap">
+    <div class="mhead"><div><span class="kicker">Cada rincón cuenta</span><h2>Encuentra lo que buscas.</h2></div></div>
+    <div class="space-grid">${tiles}</div>
   </div></section>` : ''}
 
-  ${productRow('Canapés abatibles', 'Tablero de madera de 25 mm y apertura con pistones.', sortedCat('canapes'), '/c/canapes')}
-  ${productRow('Colchones', '', sortedCat('colchones'), '/c/colchones')}
+  ${offerCards ? `<section class="mblock alt"><div class="wrap">
+    <div class="mhead"><div><span class="kicker">Ofertas para tu hogar</span><h2>Ofertas destacadas</h2></div><p>Packs completos a precio cerrado</p></div>
+    <div class="offer-grid">${offerCards}</div>
+    <div class="center-cta"><a class="btn outline" href="/c/ofertas">Ver todas las ofertas</a></div>
+  </div></section>` : ''}
 
-  <section class="block alt"><div class="wrap">
-    <div class="section-head" style="justify-content:center;text-align:center"><div><h2>¿No sabes qué colchón elegir?</h2><p>Responde 3 preguntas y te recomendamos uno.</p></div></div>
-    <div class="quiz" id="quiz"></div>
-  </div></section>
+  <section class="split">
+    ${s.storyImage ? `<img src="${esc(s.storyImage)}" alt="" loading="lazy">` : '<span></span>'}
+    <div>
+      <span class="kicker">A tu medida</span>
+      <h2>Todas las medidas.<br>Todos los colores.<br><em>Tú eliges.</em></h2>
+      <p>Canapés, colchones, cabeceros, mesitas, armarios y sofás en la medida y el acabado que necesitas. Cuéntanos qué buscas y te ayudamos a elegir.</p>
+      <a class="link-u" href="${wa('Hola, estoy buscando muebles para mi casa')}" target="_blank" rel="noopener">Cuéntanos qué estás buscando ${ARR}</a>
+    </div>
+  </section>
 
-  ${productRow('Camas, somieres y cabeceros', '', inCat('camas'), '/c/camas')}
-  ${productRow('Sofás', '', inCat('sofas'), '/c/sofas')}
-  ${productRow('Armarios, cómodas y mesitas', '', inCat('dormitorio'), '/c/dormitorio')}
+  <div class="home-rows">${rows}</div>
 
-  ${S.latestReviews.length ? `<section class="block"><div class="wrap">
-    <div class="section-head"><div><h2>Opiniones de clientes</h2>${rs.count ? `<p>${stars(rs.avg)} ${String(rs.avg).replace('.', ',')} de media en ${rs.count} opiniones</p>` : ''}</div></div>
+  ${promises.length ? `<section class="mblock"><div class="wrap">
+    <div class="mhead"><div><span class="kicker">Así trabajamos</span><h2>Hablemos de tu hogar.</h2></div></div>
+    <div class="steps">${promises.slice(0, 4).map((x, i) => `<div><b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div>`).join('')}</div>
+  </div></section>` : ''}
+
+  ${S.latestReviews.length ? `<section class="mblock alt"><div class="wrap">
+    <div class="mhead"><div><span class="kicker">Opiniones</span><h2>Lo que dicen nuestros clientes</h2></div>${rs.count ? `<p>${stars(rs.avg)} ${String(rs.avg).replace('.', ',')} de media en ${rs.count} opiniones</p>` : ''}</div>
     <div class="reviews">${S.latestReviews.map((r) => { const p = S.products.find((x) => x.id === r.productId); return `<div class="review">${stars(r.rating)}${r.title ? `<h4>${esc(r.title)}</h4>` : ''}<p>“${esc(r.text)}”</p><small>${esc(r.name)}${p ? ` · <a href="/p/${esc(p.slug)}">${esc(p.name)}</a>` : ''}</small></div>`; }).join('')}</div>
   </div></section>` : ''}
 
-  <section class="block alt"><div class="wrap two-col">
-    <div class="panel">
-      <h2>¿Cuándo te llega?</h2>
-      <p class="muted">Elige tu provincia y te decimos el plazo de entrega.</p>
-      ${provinceChecker('homeProv')}
-    </div>
-    <div class="panel">
-      <h2>Visita nuestra exposición</h2>
-      <p><strong>Dirección:</strong> ${esc(s.address)}</p>
-      <p><strong>Horario:</strong> ${esc(s.hours)}</p>
-      <div class="hero-actions">
-        <a class="btn" href="${esc(s.mapsUrl || 'https://maps.google.com/?q=' + encodeURIComponent(s.address || ''))}" target="_blank" rel="noopener">Cómo llegar</a>
-        <a class="btn outline" href="${wa('Hola, quiero visitar la exposición')}" target="_blank" rel="noopener">WhatsApp</a>
-      </div>
-    </div>
-  </div></section>
-
-  ${newsletterBlock()}
-
-  ${blog.length ? `<section class="block"><div class="wrap">
-    <div class="section-head"><div><h2>Guías de compra</h2></div><a class="link-more" href="/blog">Ver todas</a></div>
-    <div class="blog-grid">${blog.map(blogCard).join('')}</div>
+  ${(s.faqs || []).length ? `<section class="mblock alt" id="faq"><div class="wrap faq-split">
+    <div class="mhead"><span class="kicker">Te lo ponemos fácil</span><h2>Antes de elegir.</h2><p>Resolvemos tus dudas para que aciertes con tus muebles.</p><a class="link-u" href="${wa('Hola, tengo una pregunta')}" target="_blank" rel="noopener">¿Otra pregunta? Escríbenos ${ARR}</a></div>
+    <div class="faq">${s.faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</div>
   </div></section>` : ''}
 
-  <section class="block" id="faq"><div class="wrap" style="max-width:820px">
-    <h2>Preguntas frecuentes</h2>
-    <div class="faq">${(s.faqs || []).map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</div>
+  <section class="cta-band"><div class="wrap">
+    <span class="kicker">El primer paso es hablar</span>
+    <h2>¿Te ayudamos a elegir?</h2>
+    <p>Dinos qué necesitas, la medida y el color, y te preparamos la mejor opción para tu casa.</p>
+    <a class="btn beige" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Escríbenos por WhatsApp ${ARR}</a>
   </div></section>`;
 }
 const blogCard = (b) => `<a class="blog-card" href="/pagina/${esc(b.slug)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : ''}<div><h3>${esc(b.title)}</h3><p>${esc(b.excerpt || '')}</p><span class="link-more">Leer artículo</span></div></a>`;
@@ -654,7 +633,7 @@ function checkout() {
       <h3>Envío</h3>
       <div id="shipOpts"></div>
       <h3>Forma de pago</h3>
-      ${cod ? `<label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Contra reembolso (efectivo)${s.codFee > 0 ? ` · +${eur(s.codFee)}` : ''}</strong><small>Pagas en efectivo al repartidor cuando llega tu pedido.${s.codFee > 0 ? ` Tiene un recargo de ${eur(s.codFee)}.` : ''}</small></span></label>` : ''}
+      ${cod ? `<label class="radio-card"><input type="radio" name="payment" value="contrareembolso" checked><span><strong>Pago al recibir (efectivo o tarjeta)${s.codFee > 0 ? ` · +${eur(s.codFee)}` : ''}</strong><small>Pagas al repartidor cuando llega tu pedido, en efectivo o con tarjeta.${s.codFee > 0 ? ` Tiene un recargo de ${eur(s.codFee)}.` : ''}</small></span></label>` : ''}
       ${biz ? `<label class="radio-card"><input type="radio" name="payment" value="bizum" ${cod ? '' : 'checked'}><span><strong>Bizum</strong><small>Te enviamos el número de Bizum al confirmar el pedido.</small></span></label>` : ''}
       <div class="field"><label for="f_notes">Notas para la entrega</label><textarea id="f_notes" name="notes" rows="3" placeholder="Piso, horario preferido…"></textarea></div>
       <label class="check"><input type="checkbox" name="newsletter" value="1"> Quiero recibir ofertas por email</label>
@@ -700,7 +679,7 @@ function mountCheckout() {
       <div class="row" style="margin-top:12px"><span>Subtotal</span><span>${eur(sub)}</span></div>
       ${disc ? `<div class="row ok-text"><span>Descuento (${esc(coupon.code)})</span><span>−${eur(disc)}</span></div>` : ''}
       <div class="row"><span>Envío</span><span>${std.status === 'ok' ? (ship ? eur(ship) : 'Gratis') : '—'}</span></div>
-      ${fee ? `<div class="row"><span>Recargo contra reembolso</span><span>${eur(fee)}</span></div>` : ''}
+      ${fee ? `<div class="row"><span>Recargo pago al recibir</span><span>${eur(fee)}</span></div>` : ''}
       <div class="row total"><span>Total</span><span>${eur(total)}</span></div>`;
     $('#coBtn').textContent = `Confirmar pedido · ${eur(total)}`;
     $('#coBtn').disabled = !!blocked;
@@ -748,7 +727,7 @@ function mountCheckout() {
 }
 const success = (id, pay) => `<div class="success"><h1>Pedido recibido</h1>
   <p>Tu número de pedido es <strong>${esc(id)}</strong>. Te llamaremos en breve para confirmar la entrega${S.notify?.email || S.notify?.sms ? ` y te avisaremos por ${[S.notify.email && 'email', S.notify.sms && 'SMS'].filter(Boolean).join(' y ')} de cada cambio` : ''}.</p>
-  ${pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: ${S.settings.bizumPhone ? `envía el importe al <strong>${esc(S.settings.bizumPhone)}</strong>` : 'te enviaremos el número al que hacer el pago'}, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás en efectivo al recibir el pedido.</p>'}
+  ${pay === 'bizum' ? `<p class="panel">Has elegido <strong>Bizum</strong>: ${S.settings.bizumPhone ? `envía el importe al <strong>${esc(S.settings.bizumPhone)}</strong>` : 'te enviaremos el número al que hacer el pago'}, indicando <strong>${esc(id)}</strong> como concepto.</p>` : '<p class="muted">Pagarás al recibir el pedido, en efectivo o con tarjeta.</p>'}
   <div class="hero-actions" style="justify-content:center"><a class="btn" href="/seguimiento/${esc(id)}">Ver estado del pedido</a><a class="btn wa" target="_blank" rel="noopener" href="${wa('Hola, acabo de hacer el pedido ' + id)}">Avisar por WhatsApp</a></div></div>`;
 
 /* ---------- Seguimiento ---------- */
@@ -824,19 +803,8 @@ function chrome() {
   const s = S.settings;
   $('#logoText').textContent = s.storeName;
   $('#announcement').innerHTML = s.announcement ? `<a href="${esc(lnk(s.announcementLink))}">${esc(s.announcement)}</a>` : '';
-  const tel = (s.phone || '').replace(/\s/g, '');
-  const IC = {
-    head: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>',
-    tel: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>',
-    wa: '<svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></svg>',
-    clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
-  };
-  $('#topbar').innerHTML = `<div class="wrap topbar-row">
-    <span class="tb-item tb-hide">${IC.head} Atención al cliente</span>
-    ${s.phone ? `<a class="tb-item" href="tel:${esc(tel)}">${IC.tel} ${esc(s.phone)}</a>` : ''}
-    ${s.whatsapp ? `<a class="tb-item" href="${wa('Hola, tengo una consulta')}" target="_blank" rel="noopener">${IC.wa} WhatsApp</a>` : ''}
-    ${s.hours ? `<span class="tb-item tb-hide">${IC.clock} ${esc(s.hours)}</span>` : ''}
-  </div>`;
+  const strip = (s.trustStrip || []).filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
+  $('#topbar').innerHTML = strip ? `<div class="marquee-track" aria-hidden="true">${strip.repeat(4)}${strip.repeat(4)}</div><span class="skip">${(s.trustStrip || []).map(esc).join('. ')}</span>` : '';
   $('#supportLink').href = wa();
   $('#waFloat').href = wa('Hola, tengo una consulta');
   $('#navInner').innerHTML = S.categories.map((c) => `<a href="/c/${esc(c.slug)}" data-slug="${esc(c.slug)}" class="${c.slug === 'ofertas' ? 'sale' : ''}">${esc(c.name)}</a>`).join('');
@@ -846,7 +814,7 @@ function chrome() {
   const footPages = S.pages.filter((p) => p.footer);
   $('#footer').innerHTML = `<div class="wrap">
     <div class="footer-grid">
-      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Contra reembolso</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
+      <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Efectivo o tarjeta al recibir</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li><li><a href="/blog">Blog y guías</a></li>${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
       <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>
@@ -866,7 +834,7 @@ function route() {
   window._pdpObs?.disconnect();
   $$('#navInner a').forEach((x) => x.classList.toggle('active', r === 'c' && x.dataset.slug === a));
   if (pxRoutes++ && window.fbq) window.fbq('track', 'PageView');
-  if (!r) { main.innerHTML = home(); mountPromo(); mountConfigurator(); mountQuiz(); }
+  if (!r) { main.innerHTML = home(); }
   else if (r === 'c') { main.innerHTML = listing(a); const c = S.categories.find((x) => x.slug === a); if (c) mountListing(inCat(c.id), c.sort); }
   else if (r === 'p') { main.innerHTML = product(a); mountProduct(a); }
   else if (r === 'buscar') { main.innerHTML = search(a || ''); mountListing(searchProducts(a || '')); $('#searchInput').value = a || ''; }
@@ -922,7 +890,7 @@ function setMeta(title, desc, canonical, noindex) {
 }
 function metaFor(r, a) {
   const s = S.settings, shop = s.storeName;
-  const pay = 'Pago al recibir en efectivo o con Bizum.';
+  const pay = 'Pago al recibir: efectivo, tarjeta o Bizum.';
   if (!r) return setMeta(s.seoTitle || `${shop} · Canapés abatibles, colchones y sofás con pago al recibir`, s.seoDescription || `Canapés abatibles, colchones, packs, sofás y muebles. ${pay}`, '/');
   if (r === 'c') { const c = S.categories.find((x) => x.slug === a); if (c) { const ps = inCat(c.id); const min = ps.length ? Math.min(...ps.map((p) => p.price)) : 0; return setMeta(c.seoTitle || `${c.name}${ps.length ? ` desde ${eur(min)}` : ''} | ${shop}`, c.seoDescription || `${c.name}: ${c.description} ${ps.length} modelos. ${pay}`, '/c/' + c.slug); } }
   if (r === 'p') { const p = S.products.find((x) => x.slug === a); if (p) return setMeta(p.seoTitle || (`${p.name} | ${shop}`.length <= 48 ? `${p.name} desde ${eur(p.price)} | ${shop}` : `${p.name} | ${shop}`), p.seoDescription || `${p.name} ${p.sizes?.length > 1 ? 'desde ' : 'por '}${eur(p.price)}. ${p.description} ${pay}`, '/p/' + p.slug); }

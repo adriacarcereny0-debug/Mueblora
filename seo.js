@@ -70,7 +70,7 @@ function storeLd(s, base) {
     description: s.seoDescription || s.tagline || undefined,
     telephone: s.phone || undefined, email: s.email || undefined,
     address: s.address ? { '@type': 'PostalAddress', streetAddress: s.address, addressCountry: 'ES' } : undefined,
-    priceRange: '€€', currenciesAccepted: 'EUR', paymentAccepted: 'Efectivo, Bizum',
+    priceRange: '€€', currenciesAccepted: 'EUR', paymentAccepted: 'Efectivo, Tarjeta, Bizum',
     ...(soc.length ? { sameAs: soc } : {})
   };
 }
@@ -81,7 +81,7 @@ function pageFor(db, pathname, base) {
   const { cats, prods, pages } = visible(db);
   const parts = pathname.replace(/^\/+|\/+$/g, '').split('/').map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
   const [r, a] = parts;
-  const payNote = 'Pago al recibir en efectivo o con Bizum';
+  const payNote = 'Pago al recibir: efectivo, tarjeta o Bizum';
   const free = require('./public/shipping.js').commonFree(s);
   const ship = free > 0 ? `envío gratis desde ${eur(free)}` : 'entrega a domicilio';
 

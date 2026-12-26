@@ -58,7 +58,7 @@ async function sendSms(to, body) {
 
 const payText = (o, s) => o.payment === 'bizum'
   ? (s.bizumPhone ? `Pago por Bizum: envía ${eur(o.total)} al ${s.bizumPhone} indicando el pedido ${o.id}.` : 'Pago por Bizum: te enviaremos el número para hacer el Bizum.')
-  : `Pago contra reembolso: pagas ${eur(o.total)} en efectivo al recibir el pedido.`;
+  : `Pago contra reembolso: pagas ${eur(o.total)} al recibir el pedido, en efectivo o con tarjeta.`;
 
 // Textos de cada aviso
 function compose(event, o, s, base) {
@@ -80,7 +80,7 @@ function compose(event, o, s, base) {
     'en reparto': {
       subject: `Tu pedido ${o.id} está en reparto`,
       intro: `Hola ${first}, tu pedido ${o.id} ha salido a reparto. El repartidor te llamará antes de llegar.`,
-      sms: `${shop}: tu pedido ${o.id} está en reparto. Te llamaremos antes de llegar.${o.payment === 'contrareembolso' ? ` Ten preparados ${eur(o.total)} en efectivo.` : ''}`
+      sms: `${shop}: tu pedido ${o.id} está en reparto. Te llamaremos antes de llegar.${o.payment === 'contrareembolso' ? ` Importe a pagar: ${eur(o.total)} (efectivo o tarjeta).` : ''}`
     },
     entregado: {
       subject: `Pedido ${o.id} entregado`,
@@ -138,7 +138,7 @@ async function notifyOrder(event, o, s, base) {
   }
   // Aviso a la tienda de pedido nuevo
   if (event === 'nuevo') {
-    const subj = `Nuevo pedido ${o.id} · ${eur(o.total)} · ${o.payment === 'bizum' ? 'Bizum' : 'Contra reembolso'}`;
+    const subj = `Nuevo pedido ${o.id} · ${eur(o.total)} · ${o.payment === 'bizum' ? 'Bizum' : 'Pago al recibir'}`;
     const body = [`Pedido ${o.id} de ${o.customer.name} (${o.customer.phone}${o.customer.email ? ', ' + o.customer.email : ''})`, '',
       ...o.items.map((i) => `${i.qty} x ${i.name} ${[i.size, i.finish].filter(Boolean).join(' ')}${i.extras?.length ? ' + ' + i.extras.map((e) => e.name).join(', ') : ''}`), '',
       `Total: ${eur(o.total)} · Envío: ${o.shippingMethod || ''}`,

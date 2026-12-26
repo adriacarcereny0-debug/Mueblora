@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const eur = (n) => new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n || 0);
 const fdate = (d) => new Date(d).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
 const STATUSES = ['nuevo', 'confirmado', 'en reparto', 'entregado', 'cancelado'];
-const PAY = { contrareembolso: 'Contra reembolso (efectivo)', bizum: 'Bizum', transferencia: 'Transferencia' };
+const PAY = { contrareembolso: 'Pago al recibir (efectivo o tarjeta)', bizum: 'Bizum', transferencia: 'Transferencia' };
 
 let D = { products: [], categories: [], orders: [], settings: {} };
 
@@ -461,6 +461,8 @@ function settings(el) {
       ${inp('heroTitle', 'Título')}${inp('heroSubtitle', 'Subtítulo')}
       ${inp('heroCta', 'Texto del botón')}${inp('heroCtaLink', 'Enlace del botón')}
       <label class="full">Imagen de fondo<div style="display:flex;gap:8px"><input name="heroImage" value="${esc(s.heroImage)}" placeholder="Vacío = fondo liso"><label class="btn">Subir<input type="file" id="heroUp" accept="image/*" hidden></label></div></label>
+      <label class="full">Foto del bloque «Todas las medidas»<div style="display:flex;gap:8px"><input name="storyImage" value="${esc(s.storyImage)}" placeholder="Vacío = sin foto"><label class="btn">Subir<input type="file" id="storyUp" accept="image/*" hidden></label></div></label>
+      <p class="muted full" style="margin:0">Consejo: escribe una parte del título entre asteriscos (*así*) para que salga en cursiva dorada.</p>
     </div></div>
 
     <div class="card"><h2>Google (SEO)</h2><div class="grid2">
@@ -520,7 +522,7 @@ function settings(el) {
     </div>
 
     <div class="card"><h2>Formas de pago</h2><div class="grid3">
-      <label class="check"><input type="checkbox" name="payCod" ${s.payCod !== false ? 'checked' : ''}> Aceptar contra reembolso (efectivo)</label>
+      <label class="check"><input type="checkbox" name="payCod" ${s.payCod !== false ? 'checked' : ''}> Aceptar pago al recibir (efectivo o tarjeta)</label>
       <label class="check"><input type="checkbox" name="payBizum" ${s.payBizum !== false ? 'checked' : ''}> Aceptar Bizum</label>
       <label>Recargo por contra reembolso (€, 0 = sin recargo)<input name="codFee" type="number" step="0.01" min="0" value="${s.codFee ?? 0}"></label>
     </div></div>
@@ -567,6 +569,7 @@ function settings(el) {
   $('#ntEmail').onclick = () => test('email');
   $('#ntSms').onclick = () => test('sms');
   $('#heroUp').onchange = async (e) => { try { const [u] = await uploadFiles(e.target.files); $("#sf").elements.heroImage.value = u; toast('Imagen subida'); } catch (ex) { toast(ex.message, true); } };
+  $('#storyUp').onchange = async (e) => { try { const [u] = await uploadFiles(e.target.files); $("#sf").elements.storyImage.value = u; toast('Imagen subida'); } catch (ex) { toast(ex.message, true); } };
   $('#sf').onsubmit = async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
