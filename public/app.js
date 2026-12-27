@@ -19,7 +19,9 @@ function imgAttrs(u, { w = 640, widths = [320, 480, 640, 960], sizes = '(max-wid
 }
 const catById = (id) => S.categories.find((c) => c.id === id);
 const discount = (p) => (p.comparePrice && p.comparePrice > p.price ? Math.round((1 - p.price / p.comparePrice) * 100) : 0);
-const wa = (msg = '') => `https://wa.me/${(S.settings.whatsapp || '').replace(/\D/g, '')}${msg ? '?text=' + encodeURIComponent(msg) : ''}`;
+// WhatsApp: solo con el número puesto en el panel. Sin número, los botones se ocultan (no hay número por defecto).
+const waNum = () => String(S.settings.whatsapp || '').replace(/\D/g, '');
+const wa = (msg = '') => (waNum().length >= 9 ? `https://wa.me/${waNum()}${msg ? '?text=' + encodeURIComponent(msg) : ''}` : '#sin-whatsapp');
 // Ofertas: lo que esté en esa categoría y todo lo que tenga precio rebajado
 const inCat = (id) => S.products.filter((p) => p.categoryId === id || (id === 'ofertas' && p.comparePrice > p.price));
 // Productos de una categoría en el orden elegido en el panel

@@ -862,3 +862,6 @@ em.it, .it { font-family: var(--it); font-style: italic; font-weight: 500; lette
 .cta-band { border-radius: 0; margin: 0; }
 @media (max-width: 760px) { .mstrip span + span::before { display: none; } .mstrip .wrap { gap: 8px 22px; } }
 .vat { flex-basis: 100%; font-size: .8rem; color: var(--muted); }
+
+/* Sin número de WhatsApp en el panel: se ocultan todos los botones de WhatsApp */
+a[href="#sin-whatsapp"], a[href^="#sin-whatsapp"] { display: none !important; }

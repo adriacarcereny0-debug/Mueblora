@@ -140,7 +140,7 @@ function orderModal(id) {
         </dl></div>
         <div><h3>Pedido</h3><dl class="kv">
           <dt>Fecha</dt><dd>${fdate(o.createdAt)}</dd>
-          <dt>Pago</dt><dd>${payLabel(o)}${o.payment === 'stripe' && o.paymentStatus !== 'pagado' ? '<br><small class="muted">El cliente abrió el pago con tarjeta pero no lo ha completado. No lo envíes hasta que salga como PAGADO, o llámale.</small>' : ''}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)} al número ${D.settings.bizumPhone || D.settings.phone} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
+          <dt>Pago</dt><dd>${payLabel(o)}${o.payment === 'stripe' && o.paymentStatus !== 'pagado' ? '<br><small class="muted">El cliente abrió el pago con tarjeta pero no lo ha completado. No lo envíes hasta que salga como PAGADO, o llámale.</small>' : ''}${o.payment === 'bizum' ? ` · <a href="https://wa.me/${waPhone}?text=${encodeURIComponent(`Hola ${o.customer.name}, gracias por tu pedido ${o.id} en ${D.settings.storeName}. Puedes hacer el Bizum de ${eur(o.total)}${D.settings.bizumPhone || D.settings.phone ? ` al número ${D.settings.bizumPhone || D.settings.phone}` : ''} indicando ${o.id} como concepto.`)}" target="_blank" rel="noopener">Enviar datos de Bizum</a>` : ''}</dd>
           <dt>Envío</dt><dd>${esc(o.shippingMethod || '—')}${o.eta ? ` · ${esc(o.eta)}` : ''}</dd>
           ${o.assembly ? '<dt>Montaje</dt><dd>Sí</dd>' : ''}
           <dt>Notas</dt><dd>${esc(o.notes) || '—'}</dd>
