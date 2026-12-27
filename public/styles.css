@@ -644,21 +644,21 @@ body:has(.sticky-buy.show) .wa-float { bottom: 78px; }
    portada a pantalla completa y bloques amplios. Sobrescribe lo anterior.
    ========================================================================== */
 :root {
-  --bg: #f8f7f3;
+  --bg: #faf6ee;
   --surface: #ffffff;
-  --alt: #efede6;
-  --ink: #2b2e29;
-  --muted: #6f6c64;
-  --line: #e1ddd2;
-  --green: #2f3a30;
-  --green-dark: #222a23;
+  --alt: #f1e8d8;
+  --ink: #3a3128;
+  --muted: #6f6659;
+  --line: #e5d9c3;
+  --green: #7d6447;
+  --green-dark: #5f4b34;
   --gold: #8a6a3b;
-  --gold-soft: #cdb48a;
-  --beige: #e9dfcb;
-  --brand: #2f3a30;
+  --gold-soft: #d9c29a;
+  --beige: #efe4cf;
+  --brand: #7d6447;
   --brand-ink: #ffffff;
   --accent: #8a6a3b;
-  --soft: #efede6;
+  --soft: #f1e8d8;
   --radius: 0px;
   --shadow: 0 10px 30px rgba(30, 30, 20, .08);
   --serif: 'DM Sans', Arial, sans-serif;
@@ -865,3 +865,9 @@ em.it, .it { font-family: var(--it); font-style: italic; font-weight: 500; lette
 
 /* Sin número de WhatsApp en el panel: se ocultan todos los botones de WhatsApp */
 a[href="#sin-whatsapp"], a[href^="#sin-whatsapp"] { display: none !important; }
+
+/* Diseño crema (dic. 2026): cinta superior y banda final en tonos claros */
+.topbar { background: #eadfca; color: #5f4b34; }
+.cta-band { background: #efe4cf; color: #3a3128; }
+.cta-band h2, .cta-band p { color: #3a3128; }
+.cta-band .btn { background: #7d6447; color: #fff; border-color: #7d6447; }
