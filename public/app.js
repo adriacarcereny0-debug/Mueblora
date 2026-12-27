@@ -291,7 +291,7 @@ function home() {
   <section class="mhero">
     ${s.heroImage ? `<img ${imgAttrs(s.heroImage, { w: 1280, widths: [640, 960, 1280], sizes: '100vw' })} alt="" fetchpriority="high">` : ''}
     <div class="wrap">
-      <span class="kicker">Bienvenido a ${esc(s.storeName)}</span>
+      <span class="kicker">Muebles con envío y montaje a domicilio</span>
       <h1>${itx(s.heroTitle)}</h1>
       <p>${esc(s.heroSubtitle)}</p>
       <a class="btn beige" href="${esc(lnk(s.heroCtaLink || '/c/ofertas'))}">${esc(s.heroCta || 'Ver ofertas')} ${ARR}</a>
@@ -300,12 +300,12 @@ function home() {
   ${promises.length > 1 ? `<div class="mstrip"><div class="wrap">${promises.slice(1, 4).map((x) => `<span>${esc(x.title)}</span>`).join('')}</div></div>` : ''}
 
   ${tiles ? `<section class="mblock"><div class="wrap">
-    <div class="mhead"><div><span class="kicker">Cada rincón cuenta</span><h2>Encuentra lo que buscas.</h2></div></div>
+    <div class="mhead"><div><span class="kicker">Catálogo</span><h2>Compra por categoría</h2></div></div>
     <div class="space-grid">${tiles}</div>
   </div></section>` : ''}
 
   ${offerCards ? `<section class="mblock alt"><div class="wrap">
-    <div class="mhead"><div><span class="kicker">Ofertas para tu hogar</span><h2>Ofertas destacadas</h2></div><p>Los mayores descuentos del catálogo</p></div>
+    <div class="mhead"><div><span class="kicker">Precios rebajados</span><h2>Ofertas destacadas</h2></div><p>Los mayores descuentos del catálogo</p></div>
     <div class="offer-grid">${offerCards}</div>
     <div class="center-cta"><a class="btn outline" href="/c/ofertas">Ver todas las ofertas</a></div>
   </div></section>` : ''}
@@ -313,9 +313,9 @@ function home() {
   <section class="split">
     ${s.storyImage ? `<img ${imgAttrs(s.storyImage, { w: 960, widths: [640, 960, 1280], sizes: '(max-width: 900px) 100vw, 50vw' })} alt="" loading="lazy" decoding="async">` : '<span></span>'}
     <div>
-      <span class="kicker">A tu medida</span>
-      <h2>Todas las medidas.<br>Todos los colores.<br><em>Tú eliges.</em></h2>
-      <p>Canapés, colchones, cabeceros, mesitas, armarios y sofás en la medida y el acabado que necesitas. Cuéntanos qué buscas y te ayudamos a elegir.</p>
+      <span class="kicker">Medidas y acabados</span>
+      <h2>Todas las medidas y todos los colores</h2>
+      <p>Canapés, colchones, cabeceros, mesitas, armarios y sofás en la medida y el acabado que necesitas. Te asesoramos antes de hacer el pedido.</p>
       <a class="link-u" href="${wa('Hola, estoy buscando muebles para mi casa')}" target="_blank" rel="noopener">Cuéntanos qué estás buscando ${ARR}</a>
     </div>
   </section>
@@ -323,7 +323,7 @@ function home() {
   <div class="home-rows">${rows}</div>
 
   ${promises.length ? `<section class="mblock"><div class="wrap">
-    <div class="mhead"><div><span class="kicker">Así trabajamos</span><h2>Hablemos de tu hogar.</h2></div></div>
+    <div class="mhead"><div><span class="kicker">Nuestro servicio</span><h2>Cómo trabajamos</h2></div></div>
     <div class="steps">${promises.slice(0, 4).map((x, i) => `<div><b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div>`).join('')}</div>
   </div></section>` : ''}
 
@@ -333,15 +333,15 @@ function home() {
   </div></section>` : ''}
 
   ${(s.faqs || []).length ? `<section class="mblock alt" id="faq"><div class="wrap faq-split">
-    <div class="mhead"><span class="kicker">Te lo ponemos fácil</span><h2>Antes de elegir.</h2><p>Resolvemos tus dudas para que aciertes con tus muebles.</p><a class="link-u" href="${wa('Hola, tengo una pregunta')}" target="_blank" rel="noopener">¿Otra pregunta? Escríbenos ${ARR}</a></div>
+    <div class="mhead"><span class="kicker">Ayuda</span><h2>Preguntas frecuentes</h2><p>Pago, entrega, medidas y garantía.</p><a class="link-u" href="${wa('Hola, tengo una pregunta')}" target="_blank" rel="noopener">¿Otra pregunta? Escríbenos ${ARR}</a></div>
     <div class="faq">${s.faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</div>
   </div></section>` : ''}
 
   <section class="cta-band"><div class="wrap">
-    <span class="kicker">El primer paso es hablar</span>
-    <h2>¿Te ayudamos a elegir?</h2>
-    <p>Dinos qué necesitas, la medida y el color, y te preparamos la mejor opción para tu casa.</p>
-    <a class="btn beige" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Escríbenos por WhatsApp ${ARR}</a>
+    <span class="kicker">Atención al cliente</span>
+    <h2>¿Necesitas ayuda para elegir?</h2>
+    <p>Te asesoramos sobre el modelo, la medida y el acabado antes de hacer tu pedido.</p>
+    ${waNum().length >= 9 ? `<a class="btn beige" href="${wa('Hola, quiero información')}" target="_blank" rel="noopener">Escríbenos por WhatsApp ${ARR}</a>` : `<a class="btn beige" href="/#faq" data-faq>Ver preguntas frecuentes ${ARR}</a>`}
   </div></section>`;
 }
 const blogCard = (b) => `<a class="blog-card" href="/pagina/${esc(b.slug)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : ''}<div><h3>${esc(b.title)}</h3><p>${esc(b.excerpt || '')}</p><span class="link-more">Leer artículo</span></div></a>`;
@@ -725,7 +725,7 @@ function mountCheckout() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           customer: { name: d.name, phone: d.phone, email: d.email, address: d.address, city: d.city, zip: d.zip, province: d.province },
-          payment: d.payment, shippingMethod: method, coupon: coupon?.code || '', notes: d.notes, newsletter: d.newsletter || '',
+          payment: d.payment, shippingMethod: method, coupon: coupon?.code || '', notes: d.notes, newsletter: d.newsletter || '', adsConsent: !!(window.mbConsent && window.mbConsent.m),
           items: cart.map((l) => ({ productId: l.productId, size: l.size, finish: l.finish, extras: l.extras || [], qty: l.qty }))
         })
       });
@@ -844,7 +844,7 @@ function chrome() {
   $('#logoText').textContent = s.storeName;
   $('#announcement').innerHTML = s.announcement ? `<a href="${esc(lnk(s.announcementLink))}">${esc(s.announcement)}</a>` : '';
   const strip = (s.trustStrip || []).filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join('');
-  $('#topbar').innerHTML = strip ? `<div class="marquee-track" aria-hidden="true">${strip.repeat(4)}${strip.repeat(4)}</div><span class="skip">${(s.trustStrip || []).map(esc).join('. ')}</span>` : '';
+  $('#topbar').innerHTML = strip ? `<div class="topbar-static">${strip}</div>` : '';
   $('#supportLink').href = wa();
   $('#waFloat').href = wa('Hola, tengo una consulta');
   $('#navInner').innerHTML = S.categories.map((c) => `<a href="/c/${esc(c.slug)}" data-slug="${esc(c.slug)}" class="${c.slug === 'ofertas' ? 'sale' : ''}">${esc(c.name)}</a>`).join('');
@@ -857,9 +857,9 @@ function chrome() {
       <div><a class="logo" href="/"><img src="/logo.svg" alt="" width="34" height="35"><span>${esc(s.storeName)}</span></a><p>${esc(s.footerText || '')}</p><div class="pay-icons">${s.payCod !== false ? '<span>Efectivo o tarjeta al recibir</span>' : ''}${s.payBizum !== false ? '<span>Bizum</span>' : ''}${s.payStripe === true ? '<span>Tarjeta online</span>' : ''}</div>${socials ? `<p class="socials">${socials}</p>` : ''}</div>
       <div><h4>Tienda</h4><ul>${S.categories.map((c) => `<li><a href="/c/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul></div>
       <div><h4>Ayuda</h4><ul><li><a href="/seguimiento">Estado de mi pedido</a></li><li><a href="/" data-faq>Preguntas frecuentes</a></li>${S.pages.some((p) => p.kind === 'blog') ? '<li><a href="/blog">Blog y guías</a></li>' : ''}${footPages.map((p) => `<li><a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a></li>`).join('')}</ul></div>
-      <div><h4>Contacto</h4><ul><li>${esc(s.address)}</li><li>${esc(s.hours)}</li><li><a href="tel:${esc((s.phone || '').replace(/\s/g, ''))}">${esc(s.phone)}</a></li><li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li><li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li></ul></div>
+      <div><h4>Contacto</h4><ul>${s.address ? `<li>${esc(s.address)}</li>` : ''}${s.hours ? `<li>${esc(s.hours)}</li>` : ''}${s.phone ? `<li><a href="tel:${esc(s.phone.replace(/\s/g, ''))}">${esc(s.phone)}</a></li>` : ''}${waNum().length >= 9 ? `<li><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></li>` : ''}${s.email ? `<li><a href="mailto:${esc(s.email)}">${esc(s.email)}</a></li>` : ''}<li><a href="/seguimiento">Consultar un pedido</a></li></ul><p class="foot-note">Precios con IVA incluido.</p></div>
     </div>
-    <div class="footer-bottom"><span>© ${new Date().getFullYear()} ${esc(s.storeName)}. Todos los derechos reservados.</span><span>${footPages.filter((p) => /privacidad|aviso|terminos/.test(p.slug)).map((p) => `<a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a>`).join(' · ')}</span></div>
+    <div class="footer-bottom"><span>© ${new Date().getFullYear()} ${esc(s.storeName)}. Todos los derechos reservados.</span><span>${footPages.filter((p) => /privacidad|aviso|terminos|cookies/.test(p.slug)).map((p) => `<a href="/pagina/${esc(p.slug)}">${esc(p.title)}</a>`).join(' · ')} · <a href="#cookies">Configurar cookies</a></span></div>
   </div>`;
 }
 

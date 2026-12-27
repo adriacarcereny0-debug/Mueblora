@@ -60,6 +60,8 @@ async function purchase(order, settings, req, base) {
   const pixel = String(settings.metaPixelId || '').trim();
   const token = process.env.META_CAPI_TOKEN || settings.metaCapiToken;
   if (!/^\d{6,20}$/.test(pixel) || !token) return { skipped: true };
+  // Solo si el cliente aceptó las cookies de publicidad en el aviso de cookies
+  if (order.adsConsent !== true) return { skipped: true, reason: 'sin consentimiento' };
   const c = order.customer || {};
   const [fn, ...ln] = String(c.name || '').trim().split(/\s+/);
   const ud = {

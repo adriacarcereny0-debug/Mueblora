@@ -457,6 +457,7 @@ app.post('/api/orders', async (req, res) => {
   const maxN = db.orders.reduce((m, o) => Math.max(m, parseInt(String(o.id).replace(/\D/g, ''), 10) || 0), 1000);
   const order = {
     id: 'MB' + (maxN + 1),
+    adsConsent: req.body.adsConsent === true,
     createdAt: new Date().toISOString(),
     status: 'nuevo',
     customer: {
