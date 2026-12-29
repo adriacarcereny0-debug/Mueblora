@@ -37,7 +37,7 @@
       out.push({ q: '¿Qué acabados o colores hay?', a: `${join(col)}.${ori.length > 1 ? ` Puedes elegirlo con ${ori.join(' o ')}.` : ''}` });
     }
     const z = zonesText(s);
-    if (z) out.push({ q: '¿Hacéis el envío y el montaje en mi zona?', a: `Hacemos envío y montaje en: ${z}. Si estás en otra provincia, escríbenos por WhatsApp y lo miramos.` });
+    if (z) out.push({ q: '¿Hacéis el envío y el montaje en mi zona?', a: `Hacemos envío y montaje en: ${z}. Si estás en otra provincia, consúltanos y lo miramos.` });
     const pay = payText(s);
     if (pay) out.push({ q: '¿Cómo se paga?', a: pay });
     const old = general(s, /viejo|retir/i);
@@ -48,7 +48,26 @@
     return out;
   }
 
-  const api = { faqs, zonesText, payText };
+  // Precios vivos en guías y artículos: {{precio:slug}}, {{precio:slug:135x190}} y {{suma:slugA+slugB:135x190}}.
+  // Se calculan con el precio actual de cada ficha, así un artículo nunca muestra un precio desfasado.
+  const eur = (n) => Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€';
+  function priceOf(products, slug, size) {
+    const p = (products || []).find((x) => x.slug === slug && x.active !== false);
+    if (!p) return null;
+    if (!size) return +p.price || null;
+    const z = (p.sizes || []).find((x) => String(x.label).toLowerCase() === String(size).toLowerCase());
+    return z ? +z.price || null : null;
+  }
+  function prices(text, products) {
+    return String(text || '')
+      .replace(/\{\{precio:([a-z0-9-]+)(?::([0-9x]+))?\}\}/gi, (m, slug, size) => { const v = priceOf(products, slug, size); return v ? eur(v) : 'consultar precio'; })
+      .replace(/\{\{suma:([a-z0-9+-]+):([0-9x]+)\}\}/gi, (m, list, size) => {
+        const vs = list.split('+').map((sl) => priceOf(products, sl, size));
+        return vs.every(Boolean) ? eur(vs.reduce((a, b) => a + b, 0)) : 'consultar precio';
+      });
+  }
+
+  const api = { faqs, zonesText, payText, prices };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PInfo = api;
 })(typeof window !== 'undefined' ? window : globalThis);

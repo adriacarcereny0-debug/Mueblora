@@ -171,7 +171,7 @@ function pageFor(db, pathname, base) {
       ld: [crumbsLd(base, items), { '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.name, description: c.description, url: base + '/c/' + c.slug,
         mainEntity: { '@type': 'ItemList', numberOfItems: ps.length, itemListElement: ps.slice(0, 50).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: base + '/p/' + p.slug, name: p.name })) } }],
       main: `<div class="wrap">${crumbs(items)}<div class="listing-head"><h1>${esc(c.name)}</h1><p class="muted">${esc(c.intro || c.description)}</p></div>
-        <div class="grid">${ps.map(cardHtml).join('')}</div>${c.guide ? `<section class="guide prose">${md(c.guide)}</section>` : ''}</div>`
+        <div class="grid">${ps.map(cardHtml).join('')}</div>${c.guide ? `<section class="guide prose">${md(PInfo.prices(c.guide, db.products))}</section>` : ''}</div>`
     };
   }
 
@@ -243,7 +243,7 @@ function pageFor(db, pathname, base) {
       canonical: '/pagina/' + pg.slug, type: isBlog ? 'article' : 'website', image: pg.image,
       ld: [crumbsLd(base, items), ...(isBlog ? [{ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: pg.title, description: plain(pg.excerpt || ''), datePublished: pg.createdAt, dateModified: pg.updatedAt || pg.createdAt,
         author: { '@type': 'Organization', name: shop }, publisher: { '@id': base + '/#tienda' }, mainEntityOfPage: base + '/pagina/' + pg.slug, ...(pg.image ? { image: absImg(base, pg.image) } : {}) }] : [])],
-      main: `<div class="wrap page">${crumbs(items)}<article class="prose"><h1>${esc(pg.title)}</h1>${md(pg.content)}</article></div>`
+      main: `<div class="wrap page">${crumbs(items)}<article class="prose"><h1>${esc(pg.title)}</h1>${md(PInfo.prices(pg.content, db.products))}</article></div>`
     };
   }
 

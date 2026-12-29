@@ -404,7 +404,7 @@ function listing(slug) {
   if (!c) return notFound();
   return listingShell(`<div class="breadcrumbs"><a href="/">Inicio</a> / ${esc(c.name)}</div>
     <div class="listing-head"><h1>${esc(c.name)}</h1><p class="muted">${esc(c.intro || c.description)}</p></div>`,
-    c.guide ? `<section class="guide"><div class="guide-body" id="guideBody">${md(c.guide)}</div><button class="btn outline sm" id="guideMore">Ver más</button></section>` : '');
+    c.guide ? `<section class="guide"><div class="guide-body" id="guideBody">${md(window.PInfo ? PInfo.prices(c.guide, S.products) : c.guide)}</div><button class="btn outline sm" id="guideMore">Ver más</button></section>` : '');
 }
 function search(q) {
   return listingShell(`<div class="breadcrumbs"><a href="/">Inicio</a> / Buscar</div><div class="listing-head"><h1>Resultados para “${esc(q)}”</h1></div>`, '');
@@ -810,7 +810,7 @@ async function mountPage(slug) {
     const p = await r.json();
     setMeta(`${p.title} | ${S.settings.storeName}`, p.excerpt || p.content, '/pagina/' + p.slug);
     el.innerHTML = `<div class="breadcrumbs"><a href="/">Inicio</a>${p.kind === 'blog' ? ' / <a href="/blog">Blog</a>' : ''} / ${esc(p.title)}</div>
-      <h1>${esc(p.title)}</h1>${p.image ? `<img class="page-img" src="${esc(p.image)}" alt="">` : ''}<div class="prose">${md(p.content)}</div>
+      <h1>${esc(p.title)}</h1>${p.image ? `<img class="page-img" src="${esc(p.image)}" alt="">` : ''}<div class="prose">${md(window.PInfo ? PInfo.prices(p.content, S.products) : p.content)}</div>
       ${p.slug === 'contacto' || p.kind === 'info' ? `<div class="panel" style="margin-top:24px"><p><strong>Teléfono / WhatsApp:</strong> ${esc(S.settings.phone)} · <strong>Email:</strong> ${esc(S.settings.email)}</p><a class="btn wa" href="${wa()}" target="_blank" rel="noopener">Escribir por WhatsApp</a></div>` : ''}`;
   } catch { el.innerHTML = '<div class="empty"><h2>Página no encontrada</h2><a class="btn" href="/">Ir al inicio</a></div>'; }
 }

@@ -7,7 +7,22 @@ const money = (v) => `${(Math.round(Number(v || 0) * 100) / 100).toFixed(2)} EUR
 const abs = (base, u) => (!u ? '' : /^https?:/.test(u) ? u : base + u);
 
 // Feed XML (formato RSS de Google Merchant, que Meta también acepta)
-function feed(db, base) {
+// Categoría de la taxonomía de Google según el tipo de producto (ayuda a Shopping a clasificarlo)
+const GCAT = [
+  [/colch[oó]n/i, 'Furniture > Beds & Accessories > Mattresses'],
+  [/canap[eé]|somier|base tapizada|litera/i, 'Furniture > Beds & Accessories > Beds & Bed Frames'],
+  [/cabecero/i, 'Furniture > Beds & Accessories > Headboards & Footboards'],
+  [/sof[aá]/i, 'Furniture > Sofas'],
+  [/armario/i, 'Furniture > Cabinets & Storage > Armoires & Wardrobes'],
+  [/c[oó]moda/i, 'Furniture > Cabinets & Storage > Dressers'],
+  [/mesita/i, 'Furniture > Tables > Nightstands'],
+  [/mesa (de )?centro/i, 'Furniture > Tables > Accent Tables > Coffee Tables'],
+  [/comedor/i, 'Furniture > Furniture Sets > Kitchen & Dining Furniture Sets'],
+  [/almohada/i, 'Home & Garden > Linens & Bedding > Bedding > Pillows']
+];
+const gcat = (name) => (GCAT.find(([re]) => re.test(name)) || [null, 'Furniture'])[1];
+
+function feed(db, base, opts = {}) {
   const s = db.settings || {};
   const shop = s.storeName || 'Moblervia';
   const cats = Object.fromEntries((db.categories || []).map((c) => [c.id, c.name]));
@@ -27,7 +42,7 @@ ${p.images.slice(1, 10).map((u) => `<g:additional_image_link>${esc(abs(base, u))
 <g:price>${money(onSale ? p.comparePrice : p.price)}</g:price>
 ${onSale ? `<g:sale_price>${money(p.price)}</g:sale_price>` : ''}
 <g:product_type>${esc(cats[p.categoryId] || '')}</g:product_type>
-<g:google_product_category>436</g:google_product_category>
+${opts.google ? `<g:google_product_category>${esc(gcat(p.name))}</g:google_product_category>\n<g:identifier_exists>no</g:identifier_exists>${(p.sizes || []).length ? `\n<g:size>${esc(p.sizes[0].label)}</g:size>` : ''}` : '<g:google_product_category>436</g:google_product_category>'}
 </item>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>

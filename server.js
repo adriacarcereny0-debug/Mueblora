@@ -937,6 +937,8 @@ const sendSeo = (type, fn) => async (req, res, next) => {
 app.get('/sitemap.xml', sendSeo('application/xml', seo.sitemap));
 app.get('/robots.txt', sendSeo('text/plain', seo.robots));
 app.get('/feed/meta.xml', sendSeo('application/xml', (d, req) => require('./meta').feed(d, seo.baseUrl(req, d.settings))));
+// Feed para Google Merchant Center (fichas gratuitas en Shopping y anuncios de Shopping)
+app.get('/feed/google.xml', sendSeo('application/xml', (d, req) => require('./meta').feed(d, seo.baseUrl(req, d.settings), { google: true })));
 app.use(async (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   if (/^\/(api|admin|uploads|placeholder)(\/|$)/.test(req.path) || /\.[a-z0-9]{2,5}$/i.test(req.path)) return next();
