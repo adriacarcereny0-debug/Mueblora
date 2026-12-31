@@ -481,9 +481,10 @@ function settings(el) {
 
     <div class="card"><h2>Meta (Facebook e Instagram)</h2><div class="grid2">
       ${inp('metaPixelId', 'ID del píxel (conjunto de datos)', 'placeholder="solo números" inputmode="numeric"')}
+      ${inp('metaDomainVerification', 'Verificación del dominio <small class="muted">(Business → Seguridad de la marca → Dominios → etiqueta meta: solo el código del content=…)</small>', 'placeholder="p. ej. abc123xyz..."')}
       ${inp('metaTestCode', 'Código de prueba de eventos <small class="muted">(solo para probar, luego vacío)</small>', 'placeholder="TEST12345"')}
       <label class="full">Token de la API de Conversiones <small class="muted">(Administrador de eventos → Configuración → Generar token)</small><input name="metaCapiToken" type="password" autocomplete="off" value="${esc(s.metaCapiToken)}"></label>
-      <p class="muted small full">Catálogo de productos para Meta (y Google Merchant): <a href="/feed/meta.xml" target="_blank">/feed/meta.xml</a> — se actualiza solo con los cambios del panel.</p>
+      <p class="muted small full">Catálogo de productos para Meta: <a href="/feed/meta.xml" target="_blank">/feed/meta.xml</a> · para Google Merchant Center: <a href="/feed/google.xml" target="_blank">/feed/google.xml</a> — se actualiza solo con los cambios del panel.</p>
     </div></div>
 
     <div class="card"><h2>Contacto y exposición</h2><div class="grid2">

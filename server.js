@@ -701,7 +701,7 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   for (const k of ['storeName', 'tagline', 'announcement', 'announcementLink', 'heroTitle', 'heroSubtitle', 'heroImage', 'storyImage',
     'heroCta', 'heroCtaLink', 'phone', 'whatsapp', 'email', 'address', 'hours', 'mapsUrl', 'deliveryZips', 'footerText',
     'standardShippingLabel', 'expressShippingLabel', 'expressZones', 'shippingInfo', 'returnsInfo', 'newsletterTitle', 'newsletterText',
-    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode', 'maintenanceText']) {
+    'bizumPhone', 'expressEta', 'assemblyShippingLabel', 'ownerNotifyEmail', 'ownerNotifySms', 'seoTitle', 'seoDescription', 'siteUrl', 'googleVerification', 'metaDomainVerification', 'gaId', 'metaPixelId', 'metaCapiToken', 'metaTestCode', 'maintenanceText']) {
     if (b[k] !== undefined) s[k] = str(b[k], 2000);
   }
   // Claves de Stripe: solo escritura; vacío = se mantiene la guardada, "-" = se borra

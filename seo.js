@@ -277,6 +277,7 @@ function render(db, req) {
     pg.price != null ? `<meta property="product:price:amount" content="${pg.price}"><meta property="product:price:currency" content="EUR">` : '',
     `<meta name="twitter:card" content="${pg.image ? 'summary_large_image' : 'summary'}">`,
     s.googleVerification ? `<meta name="google-site-verification" content="${esc(s.googleVerification)}">` : '',
+    /^[a-z0-9]{10,60}$/i.test(s.metaDomainVerification || '') ? `<meta name="facebook-domain-verification" content="${esc(s.metaDomainVerification)}">` : '',
     (/^\d{6,20}$/.test(s.metaPixelId || '') || /^G-[A-Z0-9]{4,20}$/.test(s.gaId || '')) ? `<script src="/track.js" data-px="${/^\d{6,20}$/.test(s.metaPixelId || '') ? s.metaPixelId : ''}" data-ga="${/^G-[A-Z0-9]{4,20}$/.test(s.gaId || '') ? s.gaId : ''}"></script>` : '',
     ...pg.ld.map((o) => `<script type="application/ld+json">${json(o)}</script>`)
   ].filter(Boolean).join('\n  ');

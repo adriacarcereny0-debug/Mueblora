@@ -877,7 +877,7 @@ function route() {
   if (!r) { main.innerHTML = home(); }
   else if (r === 'c') { main.innerHTML = listing(a); const c = S.categories.find((x) => x.slug === a); if (c) mountListing(inCat(c.id), c.sort); }
   else if (r === 'p') { main.innerHTML = product(a); mountProduct(a); }
-  else if (r === 'buscar') { main.innerHTML = search(a || ''); mountListing(searchProducts(a || '')); $('#searchInput').value = a || ''; }
+  else if (r === 'buscar') { main.innerHTML = search(a || ''); const found = searchProducts(a || ''); mountListing(found); $('#searchInput').value = a || ''; if (a) px('Search', { search_string: String(a).slice(0, 100), content_ids: found.slice(0, 10).map((p) => p.id), content_type: 'product' }); }
   else if (r === 'checkout') {
     main.innerHTML = checkout(); mountCheckout();
     const ls = cartLines();
@@ -894,6 +894,8 @@ function route() {
 }
 
 document.addEventListener('click', (e) => {
+  // Meta: cuenta como contacto quien pulsa WhatsApp, llamar o escribir un email (útil para optimizar anuncios)
+  { const c = e.target.closest('a[href*="wa.me/"], a[href^="tel:"], a[href^="mailto:"]'); if (c) px('Contact', { content_category: c.href.includes('wa.me') ? 'whatsapp' : c.href.startsWith('tel:') ? 'telefono' : 'email' }); }
   if (e.target.closest('[data-faq]')) { e.preventDefault(); if (location.pathname !== '/') { go('/'); setTimeout(() => $('#faq')?.scrollIntoView(), 50); } else $('#faq')?.scrollIntoView(); return; }
   // Navegación interna sin recargar la página
   const a = e.target.closest('a[href]');
